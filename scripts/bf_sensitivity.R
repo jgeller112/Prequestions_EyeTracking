@@ -54,7 +54,7 @@ for (i in seq_len(nrow(specs))) for (k in widths) {
               chains = fit_settings$chains, iter = fit_settings$iter,
               warmup = fit_settings$warmup,
               control = list(adapt_delta = fit_settings$adapt_delta),
-              cores = fit_settings$chains, threads = threading(2), init = 0, seed = 2026,
+              cores = fit_settings$chains, backend = "stanli", init = 0, seed = 2026,
               file = file.path(sens_dir, name), file_refit = "on_change")
   rm(m0); gc()
   draws_fun <- if (sp$design == "topic") topic_draws else contrast_draws

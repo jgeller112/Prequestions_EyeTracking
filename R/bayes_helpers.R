@@ -12,28 +12,15 @@ library(cogmod)       # cogmod_exgaussian()
 library(bayestestR)
 library(modelbased)
 
-options(brms.backend = "cmdstanr", mc.cores = parallel::detectCores())
+# stanli (the Stan Language Interpreter) samples without compiling the model; on these
+# models it was 1.1-4.6x faster than cmdstanr, and within-chain threading gave it no gain
+options(brms.backend = "stanli", mc.cores = parallel::detectCores())
 
 cache_dir <- here("analysis", "brms_cache")
 dir.create(cache_dir, showWarnings = FALSE)
 
-# Shared fits: models/<name>.qs2.part001, ... (committed; written by
-# scripts/export_brms_cache.R). A fit missing from the cache is recombined from its parts
-# and restored as analysis/brms_cache/<name>.rds, so that brms reuses it instead of refitting.
-source(here("scripts", "split_qs2.R"))
-restore_fits <- function(model_dir = here("models")) {
-  parts <- list.files(model_dir, pattern = "[.]qs2[.]part001$", full.names = TRUE)
-  for (p in parts) {
-    qs2_file <- sub("[.]part001$", "", p)
-    rds <- file.path(cache_dir, sub("[.]qs2$", ".rds", basename(qs2_file)))
-    if (file.exists(rds)) next
-    combine_qs2_file(qs2_file)
-    saveRDS(qs2::qs_read(qs2_file, nthreads = 4), rds)
-    unlink(qs2_file)
-    message("Restored ", basename(rds), " from ", model_dir)
-  }
-}
-restore_fits()
+# Shared fits: scripts/download_models.R downloads the fitted models from Zenodo into
+# this folder, where brms reuses them instead of refitting.
 refit_mode <- if (isTRUE(fit_settings$refit)) "always" else "on_change"
 has_priorsense <- requireNamespace("priorsense", quietly = TRUE)
 
@@ -97,7 +84,7 @@ fit_brm <- function(formula, data, family, prior, name, ...) {
   brm(formula, data = data, family = family, prior = prior,
       chains = fit_settings$chains, iter = fit_settings$iter, warmup = fit_settings$warmup,
       control = list(adapt_delta = fit_settings$adapt_delta),
-      cores = fit_settings$chains, threads = threading(2),   # within-chain parallelisation
+      cores = fit_settings$chains,
       init = 0, seed = 2026, save_pars = save_pars(all = TRUE),
       file = file.path(cache_dir, name), file_refit = refit_mode, ...)
 }
@@ -169,8 +156,23 @@ bf_model <- function(m, nm, draws_fun = contrast_draws, response_scale = FALSE) 
     pr <- pp(if (response_scale) sp[["est"]] else sp[["bf"]])
     draws <- \(mm) if (isTRUE(sp["re"] == "NA")) draws_fun(mm, pr, re_formula = NA)
                     else draws_fun(mm, pr)
-    bayesfactor_parameters(draws(m), prior = draws(m_prior), null = 0) |>
-      as.data.frame() |>
+    post <- draws(m); prior <- draws(m_prior)
+    bf <- as.data.frame(bayesfactor_parameters(post, prior = prior, null = 0))
+    bf$density <- "logspline"
+    # bayestestR's logspline density estimate can break down numerically on a set of
+    # draws (it did on the prior draws for first-pass mu, prequestioned - Control:
+    # log-likelihood ~1e34, density NaN, log BF ~1e30); only there, the Savage-Dickey
+    # ratio (prior density at 0 / posterior density at 0) uses kernel density estimates
+    # (Checked on the prior draws only, which always cover 0; a posterior far from 0 has
+    # no draws there, and bayestestR extrapolates its logspline fit, as intended.)
+    ok_density <- \(x) { d <- density_at(x, 0, method = "logspline"); isTRUE(is.finite(d) && d > 0) }
+    bad <- !map_lgl(prior, ok_density)
+    if (any(bad)) {
+      bf$log_BF[bad] <- map2_dbl(post[bad], prior[bad], \(po, pr)
+        log(density_at(pr, 0, method = "kernel")) - log(density_at(po, 0, method = "kernel")))
+      bf$density[bad] <- "kernel"
+    }
+    bf |>
       rename(comparison = Parameter) |>
       mutate(model = nm, parameter = lab)
   }) |> bind_rows()

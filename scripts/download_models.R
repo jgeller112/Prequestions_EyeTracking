@@ -1,32 +1,34 @@
 # Download the fitted Bayesian models from Zenodo
 #
-# The fits are archived at https://doi.org/10.5281/zenodo.23985342 as split .qs2 parts
-# (<name>.qs2.part001, ...; written by scripts/export_brms_cache.R). This script downloads
-# every part into models/, skipping parts that are already there and intact, and checks
-# each file against Zenodo's MD5 checksum. The analysis documents then restore the fits
-# from models/ automatically (restore_fits() in R/bayes_helpers.R), so no model is refit.
+# The fits are archived at https://doi.org/10.5281/zenodo.23985341 (the concept DOI, which
+# always resolves to the latest version) as the .rds files brms saves (<name>.rds; collected
+# by scripts/export_brms_cache.R), with a README.md that describes each model. This script
+# downloads every fit into analysis/brms_cache/, where brms reuses them instead of
+# refitting, skipping files that are already there and intact, and checks each against
+# Zenodo's MD5 checksum.
 #
 # Run from the project root before targets::tar_make():
 #   Rscript scripts/download_models.R
-# About 3.1 GB.
+# About 3.3 GB.
 
-record_id <- "23985342"
-model_dir <- here::here("models")
-dir.create(model_dir, showWarnings = FALSE)
+record_id <- "23985341"   # concept record: the latest version
+cache_dir <- here::here("analysis", "brms_cache")
+dir.create(cache_dir, showWarnings = FALSE)
 options(timeout = max(3600, getOption("timeout")))
 
 record <- jsonlite::fromJSON(sprintf("https://zenodo.org/api/records/%s", record_id))
 files <- record$files
-files <- files[grepl("[.]qs2[.]part[0-9]+$", files$key), ]
-message(sprintf("Zenodo record %s: %d model parts, %.1f GB", record_id, nrow(files),
-                sum(files$size) / 1e9))
+files <- files[grepl("^bayes_.*[.]rds$", files$key), ]
+if (nrow(files) == 0) stop("No fitted models (bayes_*.rds) in Zenodo record ", record$id)
+message(sprintf("Zenodo record %s (%s): %d fitted models, %.1f GB", record$id, record$doi,
+                nrow(files), sum(files$size) / 1e9))
 
 md5_ok <- function(path, checksum) {
   file.exists(path) && unname(tools::md5sum(path)) == sub("^md5:", "", checksum)
 }
 
 for (i in seq_len(nrow(files))) {
-  dest <- file.path(model_dir, files$key[i])
+  dest <- file.path(cache_dir, files$key[i])
   if (md5_ok(dest, files$checksum[i])) next
   message(sprintf("[%d/%d] %s", i, nrow(files), files$key[i]))
   download.file(files$links$self[i], dest, mode = "wb", quiet = TRUE)
@@ -35,5 +37,5 @@ for (i in seq_len(nrow(files))) {
     stop("Checksum mismatch for ", files$key[i], "; rerun the script to retry.")
   }
 }
-message("All model parts are in ", model_dir,
-        ". Render the analysis (targets::tar_make()) to restore and use them.")
+message("All fitted models are in ", cache_dir,
+        ". Run targets::tar_make(); brms reuses them instead of refitting.")

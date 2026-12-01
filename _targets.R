@@ -97,7 +97,7 @@ list(
   tar_target(doc_prequestions, "analysis/prequestions.qmd", format = "file"),
   tar_target(doc_final_test, "analysis/final_test.qmd", format = "file"),
   tar_target(doc_eye_tracking, "analysis/eye_tracking.qmd", format = "file"),
-  tar_target(code_bayes_helpers, c("R/bayes_helpers.R", "scripts/split_qs2.R"), format = "file"),
+  tar_target(code_bayes_helpers, "R/bayes_helpers.R", format = "file"),
   tar_target(doc_manuscript, "manuscript/manuscript.qmd", format = "file"),
   # Manuscript support files: references, citation style, APA Quarto extension
   tar_target(doc_manuscript_support,

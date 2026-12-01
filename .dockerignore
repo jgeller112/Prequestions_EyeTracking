@@ -1,0 +1,3 @@
+# The image is built from default.nix alone; the project is mounted at run time
+*
+!default.nix
