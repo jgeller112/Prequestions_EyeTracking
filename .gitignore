@@ -16,3 +16,7 @@ models/
 # Submission files (blinded manuscript and title page; see README)
 manuscript/manuscript_blinded.*
 manuscript/title_page.docx
+# Response to reviewers and co-author draft files: kept local
+response/
+manuscript/manuscript_edits_jg.docx
+manuscript/manuscript_jh3.docx

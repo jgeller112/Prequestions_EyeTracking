@@ -1,0 +1,163 @@
+---
+title: "Drift-Correction Sensitivity"
+subtitle: "Do the eye-movement results depend on the correction for vertical drift?"
+author: "Jason Geller"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: show
+    code-tools: true
+    embed-resources: true
+    df-print: paged
+execute:
+  warning: false
+  message: false
+params:
+  # Sensitivity analysis without Bayes factors, so fewer draws than the main analyses
+  # (4 chains x 4,000 post-warmup draws).
+  chains: 4
+  iter: 5000
+  warmup: 1000
+  adapt_delta: 0.95
+  refit: false     # true: refit even if a cached fit exists
+  measures: derived
+---
+
+## What this document does
+
+Requested in review (Reviewer 4, Comment 5). The eye-movement measures are computed after
+correcting each reader's recorded gaze for vertical drift (`derive_et_measures.R`,
+Appendix D of the manuscript). Here the same measures are computed **without** the
+correction (`derive_et_uncorrected.R`): each chain of fixations is assigned to the text
+line nearest its *recorded* position, with no vertical offset or linear drift model.
+Everything else is identical: fixation filters, chains, the mapping from line and
+horizontal position to sentence, the start of reading on each page, the measure
+definitions, the participants (the same exclusions) and the models.
+
+The four status models of `eye_tracking.qmd` (prequestioned and non-prequestioned
+sentences vs. the same sentences for no-prequestion readers) are refitted to the
+uncorrected measures, and their estimates are compared with the main results. Estimates
+and pd only (no Bayes factors).
+
+## Setup
+
+```{r}
+#| label: setup
+library(here)
+fit_settings <- list(chains = 4, iter = 5000, warmup = 1000, adapt_delta = 0.95, refit = FALSE)
+if (exists("params")) {
+  fit_settings <- modifyList(fit_settings, params[intersect(names(params), names(fit_settings))])
+}
+source(here("R", "setup.R"))
+
+# The analysed participants and data, as in the main analyses
+source(here("R", "data.R"))
+main_participants <- levels(dat$participant)
+main_n <- nrow(dat_status)
+
+# The same data preparation (R/data.R), with the uncorrected measures. Only the file the
+# sentence measures are read from changes; exclusions still use the main files, so the
+# participants are the same.
+data_code <- readLines(here("R", "data.R"))
+i <- grep('^measures_src <- read_tsv\\(here::here\\("data", "derived", "et_measures.tsv"\\)', data_code)
+stopifnot(length(i) == 1)
+data_code[i] <- sub("et_measures.tsv", "et_measures_uncorrected.tsv", data_code[i], fixed = TRUE)
+eval(parse(text = data_code))
+stopifnot(identical(levels(dat$participant), main_participants), nrow(dat_status) == main_n)
+
+source(here("R", "bayes_helpers.R"))
+```
+
+## How much did the correction change?
+
+```{r}
+#| label: assignment
+check <- readRDS(here("data", "derived", "drift_assignment_check.rds"))
+tibble(`Fixations whose sentence changed (all)` = check$changed_overall,
+       `Median over readers x pages` = check$changed_median_page,
+       `Assigned to a sentence, uncorrected` = check$assigned_uncorrected,
+       `Assigned to a sentence, corrected` = check$assigned_corrected) |>
+  kable(digits = 3)
+```
+
+## Data
+
+```{r}
+#| label: data
+et <- dat_status |>
+  mutate(first_pass = go_past,
+         across(c(total_fix, first_pass, reread_time), \(x) x / 1000)) |>
+  select(participant, sentence, condition, topic, status,
+         total_fix, first_pass, reread_time, regressed_in)
+et_dv <- \(dv) equal_prior(droplevels(et[!is.na(et[[dv]]), ]))
+
+# Observed means by status, uncorrected (durations in ms/word)
+desc <- et |>
+  group_by(status) |>
+  summarise(total_fix = 1000 * mean(total_fix, na.rm = TRUE),
+            first_pass = 1000 * mean(first_pass, na.rm = TRUE),
+            reread_time = 1000 * mean(reread_time, na.rm = TRUE),
+            regressed_in = mean(regressed_in, na.rm = TRUE), .groups = "drop")
+desc |> kable(digits = 3, caption = "Observed means without drift correction")
+```
+
+## Models
+
+As in `eye_tracking.qmd` (status models; same families, priors and random effects).
+
+```{r}
+#| label: fit
+#| results: hide
+m_unc <- list(
+  total_fix = fit_brm(
+    bf(as.formula(paste("total_fix ~ status + topic +", re_et)),
+       sigma ~ 1 + (1 | participant),
+       as.formula(paste("tau ~ status + topic +", re_et))),
+    et_dv("total_fix"), cogmod_exgaussian(), pr_exg, "uncorrected_status_total_fix",
+    stanvars = cogmod_exgaussian_stanvars()),
+  reread_time = fit_brm(as.formula(paste("reread_time ~ status + topic +", re_et)),
+                        et_dv("reread_time"), Gamma(link = "log"), pr_gamma,
+                        "uncorrected_status_reread_after"),
+  regressed_in = fit_brm(as.formula(paste("regressed_in ~ status + topic +", re_et)),
+                         et_dv("regressed_in"), bernoulli(), pr_logit,
+                         "uncorrected_status_regressed_in"),
+  first_pass = fit_brm(
+    bf(as.formula(paste("first_pass ~ status + topic +", re_et)),
+       sigma ~ 1 + (1 | participant),
+       as.formula(paste("tau ~ status + topic +", re_et))),
+    et_dv("first_pass"), cogmod_exgaussian(), pr_exg, "uncorrected_status_go_past_exg",
+    stanvars = cogmod_exgaussian_stanvars())
+)
+```
+
+```{r}
+#| label: diagnostics
+diag_tab <- diag_table(m_unc)
+diag_tab
+```
+
+## Comparison with the main results
+
+```{r}
+#| label: compare
+est_unc <- contrasts_by(m_unc)
+est_main <- readRDS(here("analysis", "results_eye_tracking.rds"))$est
+cols <- c("model", "parameter", "Level1", "Mean", "CI_low", "CI_high", "CI90_low", "CI90_high", "pd")
+compare <- bind_rows(Corrected = as.data.frame(est_main)[, cols],
+                     Uncorrected = as.data.frame(est_unc)[, cols], .id = "version") |>
+  rename(comparison = Level1) |>
+  mutate(comparison = paste(comparison, "- Control")) |>
+  arrange(model, parameter, comparison, version)
+compare |> kable(digits = 3)
+```
+
+## Results file
+
+```{r}
+#| label: save-results
+save_results(list(check = check, desc = desc, diag = diag_tab, est = est_unc,
+                  compare = compare),
+             here("analysis", "results_drift_sensitivity.rds"))
+```

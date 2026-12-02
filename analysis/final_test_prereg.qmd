@@ -1,0 +1,180 @@
+---
+title: "Final Test: Preregistered Comparisons"
+subtitle: "Whole-test comparison and the specific benefit with scores out of 12 per topic"
+author: "Jason Geller"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: show
+    code-tools: true
+    embed-resources: true
+    df-print: paged
+execute:
+  warning: false
+  message: false
+params:
+  # Without Bayes factors, so fewer draws than the main analyses (4 x 4,000 post-warmup)
+  chains: 4
+  iter: 5000
+  warmup: 1000
+  adapt_delta: 0.95
+  refit: false
+  measures: derived
+---
+
+## What this document does
+
+Requested in review (Reviewer 1, Comment 10). Two analyses of the final test that follow
+the preregistration more closely than the main analysis (`final_test.qmd`), which models the
+points on each question with a beta-binomial model:
+
+1. **Whole-test comparison.** The preregistration's first planned comparison: the overall
+   score on the whole final test (all ten questions) for participants given prequestions
+   (Polio and TB groups pooled) versus no-prequestion participants. Beta-binomial model of the
+   points on each question, as in the main analysis, with Prequestion group (yes, no) and
+   Topic; maximal random effects.
+2. **Scores out of 12 per topic.** The preregistered score and model: the points earned on
+   each topic out of 12, with a binomial model (`cbind(points, 12 - points)`, random
+   intercepts and Topic slopes for participants). Status (prequestioned, non-prequestioned,
+   no-prequestion) + Topic, as in the main status model, so that the specific and general
+   benefits can be compared with the main results.
+
+Estimates are differences in the expected proportion of points, averaged over the sample
+(each draw's predictions with the group or status set to each value), with 95% and 90% CrIs
+and pd. No Bayes factors.
+
+## Setup
+
+```{r}
+#| label: setup
+library(here)
+fit_settings <- list(chains = 4, iter = 5000, warmup = 1000, adapt_delta = 0.95, refit = FALSE)
+if (exists("params")) {
+  fit_settings <- modifyList(fit_settings, params[intersect(names(params), names(fit_settings))])
+}
+source(here("R", "setup.R"))
+source(here("R", "data.R"))
+source(here("R", "bayes_helpers.R"))
+```
+
+## Data
+
+```{r}
+#| label: data
+test_items <- read_csv(here("data", "derived", "test_scored_items.csv"), show_col_types = FALSE) |>
+  filter(et_id %in% levels(dat$participant)) |>
+  transmute(participant = factor(et_id),
+            condition = factor(recode(et_group, Po = "Polio"), levels = c("Control", "Polio", "TB")),
+            topic = factor(topic, levels = c("Polio", "TB")),
+            question = factor(questnum), points, max_points) |>
+  mutate(status = case_when(condition == "Control" ~ "Control",
+                            as.character(topic) == as.character(condition) ~ "Prequestioned",
+                            TRUE ~ "Non-prequestioned"),
+         status = factor(status, levels = c("Prequestioned", "Non-prequestioned", "Control")),
+         preq_group = factor(if_else(condition == "Control", "No prequestions", "Prequestions"),
+                             levels = c("Prequestions", "No prequestions")))
+stopifnot(n_distinct(test_items$participant) == nlevels(dat$participant))
+
+# Whole test: question level
+whole <- test_items |> select(-status)
+contrasts(whole$preq_group) <- contr.equalprior_pairs
+contrasts(whole$topic) <- contr.equalprior_pairs
+
+# Points out of 12 per topic
+by_topic <- test_items |>
+  group_by(participant, condition, topic, status) |>
+  summarise(points = sum(points), max_points = sum(max_points), .groups = "drop") |>
+  equal_prior()
+stopifnot(all(by_topic$max_points == 12))
+
+desc_whole <- test_items |>
+  group_by(participant, preq_group) |>
+  summarise(prop = sum(points) / sum(max_points), .groups = "drop") |>
+  group_by(preq_group) |>
+  summarise(n = n(), M = mean(prop), SD = sd(prop), .groups = "drop")
+desc_topic <- by_topic |>
+  group_by(status) |>
+  summarise(n = n(), M = mean(points / 12), SD = sd(points / 12), .groups = "drop")
+desc_whole |> kable(digits = 3, caption = "Proportion of all points on the whole test")
+desc_topic |> kable(digits = 3, caption = "Proportion of the 12 points per topic")
+```
+
+## Models
+
+```{r}
+#| label: fit
+#| results: hide
+m_whole <- fit_betabin("preq_group + topic", "prereg_whole_test_bb", whole,
+                       re = "(1 + topic | participant) + (1 + preq_group | question)")
+m_topic12 <- fit_brm(points | trials(max_points) ~ status + topic + (1 + topic | participant),
+                     by_topic, binomial(), pr_logit, "prereg_status_topic12_binomial")
+```
+
+```{r}
+#| label: diagnostics
+diag_tab <- bind_rows(diag_model(m_whole, "whole test (beta-binomial)"),
+                      diag_model(m_topic12, "points out of 12 (binomial)"))
+diag_tab
+```
+
+## Estimates
+
+```{r}
+#| label: estimates
+# Expected proportion of points averaged over the sample, with `var` set to each level
+cf_draws <- function(m, data, var) {
+  lv <- levels(data[[var]])
+  out <- map(set_names(lv), \(l) {
+    nd <- data
+    nd[[var]] <- factor(l, levels = lv)
+    e <- if (family(m)$family == "beta_binomial") {
+      posterior_epred(m, newdata = nd, dpar = "mu")             # probability of a point
+    } else {
+      sweep(posterior_epred(m, newdata = nd), 2, nd$max_points, "/")   # points -> proportion
+    }
+    rowMeans(e)
+  })
+  as.data.frame(out, check.names = FALSE)
+}
+summ <- function(d) {
+  ci90 <- as.data.frame(eti(d, ci = 0.90)) |>
+    select(comparison = Parameter, CI90_low = CI_low, CI90_high = CI_high)
+  describe_posterior(d, centrality = "mean", ci = 0.95, test = "pd") |>
+    as.data.frame() |>
+    transmute(comparison = Parameter, Mean, CI_low, CI_high, pd) |>
+    left_join(ci90, by = "comparison")
+}
+
+w <- cf_draws(m_whole, whole, "preq_group")
+t12 <- cf_draws(m_topic12, by_topic, "status")
+est <- bind_rows(
+  `Whole test` = summ(data.frame(`Prequestions`= w$Prequestions,
+                                 `No prequestions` = w$`No prequestions`,
+                                 `Prequestions - No prequestions` = w$Prequestions - w$`No prequestions`,
+                                 check.names = FALSE)),
+  `Points out of 12` = summ(data.frame(Prequestioned = t12$Prequestioned,
+                                       `Non-prequestioned` = t12$`Non-prequestioned`,
+                                       Control = t12$Control,
+                                       `Prequestioned - Control` = t12$Prequestioned - t12$Control,
+                                       `Non-prequestioned - Control` = t12$`Non-prequestioned` - t12$Control,
+                                       check.names = FALSE)),
+  .id = "analysis")
+est |> kable(digits = 3)
+
+# The main analysis (beta-binomial, question level), for comparison
+main <- readRDS(here("analysis", "results_final_test.rds"))$est |>
+  as.data.frame() |>
+  transmute(comparison = paste(Level1, "-", Level2), Mean, CI_low, CI_high, pd)
+main |> kable(digits = 3, caption = "Main analysis (beta-binomial, question level)")
+```
+
+## Results file
+
+```{r}
+#| label: save-results
+save_results(list(desc_whole = desc_whole, desc_topic = desc_topic, diag = diag_tab,
+                  est = est, main = main),
+             here("analysis", "results_final_test_prereg.rds"))
+```

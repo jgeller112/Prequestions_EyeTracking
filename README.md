@@ -195,6 +195,7 @@ data/
     rater/                       ra_scoring_sheet_scored.xlsx: second rater's scores on the blind sheet, as returned + README
   derived/                     DERIVED: written by the pipeline (safe to delete; tar_make() rebuilds it)
     preq_scored_items.csv, preq_scored_participants.csv   step 1
+    preq_times.csv                time on each prequestion (scripts/preq_times.R)
     test_scored_items.csv, test_scored_topics.csv         step 2
     et_measures.tsv              step 3: sentence-level eye-movement measures
     fixations.tsv                step 3: fixations with drift-corrected positions and sentences
@@ -280,6 +281,7 @@ Every data file has a codebook (data dictionary) in `codebooks/` describing each
 | `stimuli/sentences.tsv` | `codebooks/sentences.md` |
 | `stimuli/answer_key.csv` | `codebooks/answer_key.md` |
 | `data/derived/preq_scored_items.csv`, `data/derived/preq_scored_participants.csv` | `codebooks/preq_scored.md` |
+| `data/derived/preq_times.csv` | `codebooks/preq_scored.md` |
 | `data/derived/test_scored_items.csv`, `data/derived/test_scored_topics.csv` | `codebooks/test_scored.md` |
 | `data/derived/et_measures.tsv` | `codebooks/derived_et_measures.md` |
 | `data/derived/fixations.tsv` | `codebooks/derived_fixations.md` |

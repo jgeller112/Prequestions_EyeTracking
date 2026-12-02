@@ -27,7 +27,7 @@ rix(
     # models and summaries
     "easystats", "lme4", "lmerTest", "glmmTMB", "car", "reformulas", "parameters",
     "bayestestR", "modelbased", "marginaleffects", "insight", "priorsense", "posterior",
-    "extraDistr", "ggdist", "irr",
+    "extraDistr", "ggdist", "ggtext", "irr",
     # suggested dependencies, not installed with the packages that use them: collapse
     # (modelbased/marginaleffects averaged estimates), logspline (bayestestR Bayes
     # factors), emmeans and xtable (loaded by modelbased), htmlwidgets (HTML reports)

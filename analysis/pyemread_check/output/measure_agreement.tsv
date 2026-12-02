@@ -1,0 +1,21 @@
+method	ours	pyemread	label	n_both	n_only_ours	n_only_pyemread	r	exact_match	mean_diff_ms	median_abs_diff_ms
+SLICE	total_duration	tfurt	total time (same definition)	6108	0.0	0.0	0.4522510440514142	0.14636542239685657	-108.37278978388998	994.0
+SLICE	first_pass_duration	fpurt	first-pass duration	2913	2934.0	60.0	0.27996203567712585	0.184346035015448	-82.34809474768281	1084.0
+SLICE	selective_regression_path	rpurt	sel. reg. path vs reg. path (rpurt)	2913	2934.0	60.0	0.29280214892063805	0.1184346035015448	5421.832475111569	1630.0
+SLICE	rereading_duration	spurt	re-reading vs spurt	4141	1706.0	165.0	0.21768819661433303	0.02463173146582951	3753.6058922965467	3000.0
+SLICE	first-pass skip	fpurt NA	skipped on first pass (agreement)	6108				0.5098231827111984		
+NEAREST	total_duration	tfurt	total time (same definition)	6108	0.0	0.0	0.934147223677137	0.18402095612311722	103.42206941715783	332.5
+NEAREST	first_pass_duration	fpurt	first-pass duration	3444	2403.0	55.0	0.48918390005545065	0.3162020905923345	-1057.0023228803716	347.5
+NEAREST	selective_regression_path	rpurt	sel. reg. path vs reg. path (rpurt)	3444	2403.0	55.0	0.371354746720136	0.23286875725900116	4358.174506387921	647.0
+NEAREST	rereading_duration	spurt	re-reading vs spurt	5363	484.0	183.0	0.48456945002901197	0.028901734104046242	3397.9630803654672	2937.0
+NEAREST	first-pass skip	fpurt NA	skipped on first pass (agreement)	6108				0.5975769482645711		
+PROVIDED	total_duration	tfurt	total time (same definition)	6108	0.0	0.0	0.9906769606838056	0.7753765553372626	98.6633922724296	0.0
+PROVIDED	first_pass_duration	fpurt	first-pass duration	3553	2294.0	31.0	0.81726722321171	0.738530819026175	-382.45623416830847	0.0
+PROVIDED	selective_regression_path	rpurt	sel. reg. path vs reg. path (rpurt)	3553	2294.0	31.0	0.39972040534853637	0.3853081902617506	4162.593864339994	313.0
+PROVIDED	rereading_duration	spurt	re-reading vs spurt	4839	1008.0	179.0	0.4579064145724078	0.14858441826823723	3241.679479231246	2827.0
+PROVIDED	first-pass skip	fpurt NA	skipped on first pass (agreement)	6108				0.619351669941061		
+MATCHED	total_duration	tfurt	total time (same definition)	6108	0.0	0.0	0.9998691627384911	0.925343811394892	-0.3714800261951539	0.0
+MATCHED	first_pass_duration	fpurt	first-pass duration	5843	4.0	0.0	0.9851397494635742	0.9669690227622797	-17.7073421187746	0.0
+MATCHED	selective_regression_path	rpurt	sel. reg. path vs reg. path (rpurt)	5843	4.0	0.0	0.6677349816405608	0.579667978778025	947.3938045524559	0.0
+MATCHED	rereading_duration	spurt	re-reading vs spurt	3957	1890.0	174.0	0.44274100489296014	0.44756128380085924	1941.4783927217588	452.0
+MATCHED	first-pass skip	fpurt NA	skipped on first pass (agreement)	6108				0.9993451211525868		

@@ -1,0 +1,209 @@
+---
+title: "Look-Backs and Recall"
+subtitle: "Exploratory: were answers recalled better when readers had gone back to the answer sentence?"
+author: "Jason Geller"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: show
+    code-tools: true
+    embed-resources: true
+    df-print: paged
+execute:
+  warning: false
+  message: false
+params:
+  # Sampler settings. Exploratory model without Bayes factors, so fewer draws than the
+  # main analyses (4 chains x 4,000 post-warmup draws).
+  chains: 4
+  iter: 5000
+  warmup: 1000
+  adapt_delta: 0.95
+  refit: false     # true: refit even if a cached fit exists
+  measures: derived
+---
+
+## What this document does
+
+This analysis was not preregistered. It was suggested in review (Reviewer 1, Comment 7,
+endorsed by the Editor): prequestions changed both how the answer sentences were read and
+how well the answers were recalled, but do the two line up **for the same reader and the
+same item**? Were readers more likely to answer a final-test question correctly when they
+had gone back to the sentence containing its answer?
+
+Each of the ten target sentences contains the answer to one final-test question, so every
+participant × question pair has:
+
+- **Look-back**: whether the reader returned to the answer sentence after moving on to
+  later text (`regressed_in`, the look-back measure of the eye-movement analyses), and
+- the **points** earned on that question on the final test (out of 1–4).
+
+Model: beta-binomial, as for the final test, with Status (Prequestioned,
+Non-prequestioned, no-prequestion), Look-back (no, yes), their interaction, and Topic.
+Random effects are maximal: Topic and Look-back vary within participants, and Status and
+Look-back (and their combination) within questions. The participant random intercepts
+absorb differences between readers in how much they remember overall, so the look-back
+effect is estimated mainly from the same reader's items with and without a look-back.
+
+Reported (exploratory; directional, because looking back to an answer is expected to go with
+better recall of it: pd > 95%, with 90% CrIs):
+
+- the estimated proportion of points with and without a look-back, for each status;
+- the **look-back effect** (yes − no) within each status; and
+- whether the look-back effect differed between prequestioned items and the same items
+  for no-prequestion readers (and between non-prequestioned and no-prequestion items).
+
+Estimates average the model's predictions over all participant × question pairs in the
+data, with Status and Look-back set to each value in turn (so the comparisons are not
+affected by which items happened to be looked back at).
+
+The association is correlational: a look-back may help a reader learn the answer, or
+readers may look back at sentences they found interesting or had trouble with.
+
+## Setup
+
+```{r}
+#| label: setup
+library(here)
+fit_settings <- list(chains = 4, iter = 5000, warmup = 1000, adapt_delta = 0.95, refit = FALSE)
+if (exists("params")) {
+  fit_settings <- modifyList(fit_settings, params[intersect(names(params), names(fit_settings))])
+}
+source(here("R", "setup.R"))
+source(here("R", "data.R"))
+source(here("R", "bayes_helpers.R"))
+```
+
+## Data
+
+```{r}
+#| label: data
+# Which final-test question each target sentence answers (stimuli/answer_key.csv),
+# matched on the start of the sentence text
+answer_sentence <- tribble(
+  ~question, ~sentence_start,
+  1,  "The foundation currently provides 17%",
+  2,  "Polio has no cure.",
+  3,  "Widespread vaccination led to the eradication of polio",
+  4,  "Supportive measures include antibiotics",
+  10, "Thanks to the polio vaccines",
+  5,  "The classic symptoms of TB",
+  6,  "New infections occur at a rate of one per second",
+  7,  "Treatment for active TB requires",
+  8,  "Only people with active, not latent, TB",
+  9,  "Tuberculosis is spread through the air"
+)
+sentence_question <- dat_status |>
+  distinct(sentence) |>
+  mutate(question = map_dbl(as.character(sentence), \(s)
+    answer_sentence$question[startsWith(s, answer_sentence$sentence_start)]))
+stopifnot(nrow(sentence_question) == 10, n_distinct(sentence_question$question) == 10)
+
+# Final-test points per participant x question (analysed participants)
+test_items <- read_csv(here("data", "derived", "test_scored_items.csv"), show_col_types = FALSE) |>
+  filter(et_id %in% levels(dat$participant)) |>
+  transmute(participant = factor(et_id, levels = levels(dat$participant)),
+            question = questnum, points, max_points)
+
+# Look-back to the answer sentence, joined to the points on its question. Sentences
+# without a look-back value (not fixated before the reader moved on) are left out.
+rr <- dat_status |>
+  select(participant, sentence, condition, topic, status, regressed_in) |>
+  left_join(sentence_question, by = "sentence") |>
+  inner_join(test_items, by = c("participant", "question")) |>
+  filter(!is.na(regressed_in)) |>
+  mutate(lookback = factor(if_else(regressed_in == 1, "Yes", "No"), levels = c("No", "Yes")),
+         question = factor(question)) |>
+  droplevels() |>
+  equal_prior()
+contrasts(rr$lookback) <- contr.equalprior_pairs
+stopifnot(!anyNA(rr$points))
+
+n_missing_lookback <- dat_status |>
+  left_join(sentence_question, by = "sentence") |>
+  semi_join(test_items, by = c("participant", "question")) |>
+  summarise(n = sum(is.na(regressed_in))) |>
+  pull(n)
+
+rr_desc <- rr |>
+  group_by(status, lookback) |>
+  summarise(n = n(), prop_points = sum(points) / sum(max_points), .groups = "drop")
+rr_desc |> kable(digits = 3, caption = "Observed proportion of points by status and look-back")
+```
+
+## Model
+
+```{r}
+#| label: fit
+#| results: hide
+re_rr <- "(1 + topic + lookback | participant) + (1 + status * lookback | question)"
+m_rr <- fit_betabin("status * lookback + topic", "bayes_lookback_recall_bb", rr, re = re_rr)
+```
+
+```{r}
+#| label: diagnostics
+diag_tab <- diag_model(m_rr, "lookback_recall")
+diag_tab
+```
+
+```{r}
+#| label: fig-ppc
+#| fig-width: 6
+#| fig-height: 4
+ppc_scores(m_rr, "Look-back × Status model")
+```
+
+## Estimates
+
+```{r}
+#| label: estimates
+# Predicted proportion of points (mu) averaged over all participant x question pairs,
+# with Status and Look-back set to each value (draws x cells)
+cells <- expand_grid(status = levels(rr$status), lookback = levels(rr$lookback))
+cell_draws <- pmap(cells, \(status, lookback) {
+  nd <- rr
+  nd$status <- factor(status, levels = levels(rr$status))
+  nd$lookback <- factor(lookback, levels = levels(rr$lookback))
+  rowMeans(posterior_epred(m_rr, newdata = nd, dpar = "mu"))
+})
+names(cell_draws) <- paste(cells$status, cells$lookback, sep = " | ")
+cell_draws <- as.data.frame(cell_draws, check.names = FALSE)
+
+summ <- function(d) {
+  ci90 <- as.data.frame(eti(d, ci = 0.90)) |>
+    select(comparison = Parameter, CI90_low = CI_low, CI90_high = CI_high)
+  describe_posterior(d, centrality = "mean", ci = 0.95, test = "pd") |>
+    as.data.frame() |>
+    transmute(comparison = Parameter, Mean, CI_low, CI_high, pd) |>
+    left_join(ci90, by = "comparison")
+}
+
+means_tab <- summ(cell_draws) |>
+  separate(comparison, c("status", "lookback"), sep = " [|] ")
+
+# Look-back effect (yes - no) within each status, and its difference from no-prequestion
+lb <- map(set_names(levels(rr$status)), \(s)
+  cell_draws[[paste(s, "| Yes")]] - cell_draws[[paste(s, "| No")]])
+effect_draws <- data.frame(
+  `Look-back effect: Prequestioned` = lb$Prequestioned,
+  `Look-back effect: Non-prequestioned` = lb$`Non-prequestioned`,
+  `Look-back effect: Control` = lb$Control,
+  `Prequestioned - Control` = lb$Prequestioned - lb$Control,
+  `Non-prequestioned - Control` = lb$`Non-prequestioned` - lb$Control,
+  check.names = FALSE)
+effects_tab <- summ(effect_draws)
+
+means_tab |> kable(digits = 3, caption = "Estimated proportion of points")
+effects_tab |> kable(digits = 3, caption = "Look-back effects (proportion of points)")
+```
+
+## Results file
+
+```{r}
+#| label: save-results
+save_results(list(desc = rr_desc, n_obs = nrow(rr), n_missing_lookback = n_missing_lookback,
+                  re = re_rr, diag = diag_tab, means = means_tab, effects = effects_tab),
+             here("analysis", "results_reread_recall.rds"))
+```

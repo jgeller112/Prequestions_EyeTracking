@@ -32,6 +32,7 @@
 #  > "posterior",
 #  > "extraDistr",
 #  > "ggdist",
+#  > "ggtext",
 #  > "irr",
 #  > "collapse",
 #  > "logspline",
@@ -74,6 +75,7 @@ let
       emmeans
       extraDistr
       ggdist
+      ggtext
       glmmTMB
       here
       htmlwidgets
