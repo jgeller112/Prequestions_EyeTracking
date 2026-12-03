@@ -290,6 +290,30 @@ row_txt <- function(r, unit) {
 # is present when pd > 97.5%; estimates with 95% CrIs, in percentage points.
 # Preregistered final-test checks (review, R1 Comment 10): whole-test comparison, and the
 # specific and general effects with points out of 12 per topic (binomial)
+# Re-reading time per sentence with zeros included (review, R1 Comment 4; hurdle-Gamma,
+# analysis/reread_total.qmd)
+rrt <- readRDS(here::here("analysis", "results_reread_total.rds"))
+rrt_q <- c(total = "Re-reading time per sentence, zeros included (ms/word)",
+           prob = "Probability of re-reading (percentage points)",
+           cond = "Re-reading time when re-read (ms/word)")
+rrt_row <- \(q, cmp) { r <- filter(rrt$est, quantity == rrt_q[[q]], comparison == cmp); stopifnot(nrow(r) == 1); r }
+rrt_txt <- function(q, cmp, ci = 95) {
+  r <- rrt_row(q, cmp)
+  lo <- if (ci == 90) r$CI90_low else r$CI_low; hi <- if (ci == 90) r$CI90_high else r$CI_high
+  mn <- \(v) sub("^-", "−", fmt_num(v, 1))
+  unit <- if (q == "prob") "percentage points" else "ms per word"
+  sprintf("%s %s, %d%% CrI [%s, %s], %s, %s, %s", mn(r$Mean), unit, ci, mn(lo), mn(hi),
+          pd_txt(r$pd), bf_txt(r),
+          paste(bf_strength(r$BF10), if (r$BF10 < 1) "evidence for no difference" else "evidence"))
+}
+rrt_mean <- \(cmp) paste(fmt_num(rrt_row("total", cmp)$Mean, 1), "ms per word")
+# The footnote says: more re-reading per sentence for prequestioned sentences, from both
+# more frequent and longer re-reading; none for non-prequestioned sentences
+stopifnot(rrt_row("total", "Prequestioned - Control")$pd > 0.975,
+          rrt_row("prob", "Prequestioned - Control")$pd > 0.975,
+          rrt_row("cond", "Prequestioned - Control")$pd > 0.975,
+          rrt_row("total", "Non-prequestioned - Control")$pd < 0.975,
+          rrt$diag$divergences == 0, rrt$diag$max_rhat < 1.01)
 ftp <- readRDS(here::here("analysis", "results_final_test_prereg.rds"))
 ftp_row <- \(an, cmp) { r <- filter(ftp$est, analysis == an, comparison == cmp); stopifnot(nrow(r) == 1); r }
 ftp_txt <- function(an, cmp, ci = 95) {
@@ -863,7 +887,7 @@ Without prequestions, readers spent on average `r num(rt_desc$total_m)` ms per w
 
 ### Prequestioned and Non-Prequestioned Sentences Versus the Reading-Only Condition
 
-Prequestions changed how readers read the sentences that answered them, compared with the reading-only group reading the same sentences (@tbl-status). During first-pass reading, measured as selective regression-path duration, typical reading time did not differ, $\mu$: `r BY_txt("first_pass", "Prequestioned", par = "mu")`, with `r bf_strength(BY_row("first_pass", "Prequestioned", par = "mu")$BF10)` evidence for no difference. The tail of unusually long first-pass readings, however, was longer for prequestioned sentences, $\tau$: `r BY_txt("first_pass", "Prequestioned", par = "tau")`, although the Bayes factor provided only `r B_ev("first_pass", "Prequestioned", par = "tau")` evidence for a difference. Total gaze duration showed the same pattern more clearly: prequestioned sentences had a longer tail, $\tau$: `r BY_txt("total_fix", "Prequestioned", par = "tau")`, `r B_ev("total_fix", "Prequestioned", par = "tau")` evidence for a difference, whereas typical reading time did not differ, $\mu$: `r BY_txt("total_fix", "Prequestioned", par = "mu")`, with `r bf_strength(BY_row("total_fix", "Prequestioned", par = "mu")$BF10)` evidence for no difference. After moving on, readers were more likely to return to prequestioned sentences from later text (`r B_mean("regressed_in", "Prequestioned")` vs. `r B_mean("regressed_in", "Control")`), `r BY_txt("regressed_in", "Prequestioned")`, `r B_ev("regressed_in", "Prequestioned")` evidence, and when they returned, they re-read prequestioned sentences for longer (`r B_mean("reread_time", "Prequestioned")` vs. `r B_mean("reread_time", "Control")`), `r BY_txt("reread_time", "Prequestioned")`, `r B_ev("reread_time", "Prequestioned")` evidence.
+Prequestions changed how readers read the sentences that answered them, compared with the reading-only group reading the same sentences (@tbl-status). During first-pass reading, measured as selective regression-path duration, typical reading time did not differ, $\mu$: `r BY_txt("first_pass", "Prequestioned", par = "mu")`, with `r bf_strength(BY_row("first_pass", "Prequestioned", par = "mu")$BF10)` evidence for no difference. The tail of unusually long first-pass readings, however, was longer for prequestioned sentences, $\tau$: `r BY_txt("first_pass", "Prequestioned", par = "tau")`, although the Bayes factor provided only `r B_ev("first_pass", "Prequestioned", par = "tau")` evidence for a difference. Total gaze duration showed the same pattern more clearly: prequestioned sentences had a longer tail, $\tau$: `r BY_txt("total_fix", "Prequestioned", par = "tau")`, `r B_ev("total_fix", "Prequestioned", par = "tau")` evidence for a difference, whereas typical reading time did not differ, $\mu$: `r BY_txt("total_fix", "Prequestioned", par = "mu")`, with `r bf_strength(BY_row("total_fix", "Prequestioned", par = "mu")$BF10)` evidence for no difference. After moving on, readers were more likely to return to prequestioned sentences from later text (`r B_mean("regressed_in", "Prequestioned")` vs. `r B_mean("regressed_in", "Control")`), `r BY_txt("regressed_in", "Prequestioned")`, `r B_ev("regressed_in", "Prequestioned")` evidence, and when they returned, they re-read prequestioned sentences for longer (`r B_mean("reread_time", "Prequestioned")` vs. `r B_mean("reread_time", "Control")`), `r BY_txt("reread_time", "Prequestioned")`, `r B_ev("reread_time", "Prequestioned")` evidence.^[[Counting sentences that were read but not re-read as zero (a hurdle-Gamma model with the same predictors and random effects; exploratory), prequestioned sentences were re-read for `r rrt_mean("Prequestioned")` on average, compared with `r rrt_mean("Control")` for the same sentences in the reading-only group, a difference of `r rrt_txt("total", "Prequestioned - Control", 90)`. This reflected both more frequent re-reading (`r rrt_txt("prob", "Prequestioned - Control", 90)`) and longer re-reading when sentences were re-read (`r rrt_txt("cond", "Prequestioned - Control", 90)`). Re-reading here includes any return to a sentence after the reader had moved on, including re-entries from earlier text, so it occurs more often than the look-backs reported above, which count only returns from later text. Non-prequestioned sentences did not differ from the reading-only group (`r rrt_txt("total", "Non-prequestioned - Control")`).]{.rev}]
 
 Non-prequestioned sentences, by contrast, were read like the same sentences in the reading-only condition. No measure showed a general effect (non-prequestioned − reading-only, @tbl-status; all pd < 97.5%), and on every measure the Bayes factor favoured its absence (BF~01~ from `r fmt_num(min(gen_bfs), 1)` to `r fmt_num(max(gen_bfs), 1)`), with `r if (all(gen_bfs > 3)) "moderate or stronger evidence on every measure" else sprintf("moderate or stronger evidence for %d of the %d measures and anecdotal evidence for the rest", sum(gen_bfs > 3), length(gen_bfs))`. The effects of prequestions on reading were therefore specific to the prequestioned sentences.
 

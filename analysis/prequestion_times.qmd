@@ -1,0 +1,182 @@
+---
+title: "Prequestion Responses and Times"
+subtitle: "How participants responded to the prequestions, and how long they spent on each"
+author: "Jason Geller"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: show
+    code-tools: true
+    embed-resources: true
+    df-print: paged
+execute:
+  warning: false
+  message: false
+params:
+  measures: derived
+---
+
+## What this document does
+
+Requested in review (Reviewer 1, Comment 1). Descriptive only, no models. For the two
+prequestion conditions (the reading-only group saw no prequestions), each response to a
+prequestion is classified as:
+
+- **Answer**: any attempted answer, whether or not it earned points;
+- **"I don't know"**: a response saying the participant did not know the answer
+  ("I don't know", "don't remember", "idk", "no idea", "not sure", "n/a", "none", "-",
+  "I forgot", and similar; `no_answer_regex` in `scripts/scoring_rubric.R`); or
+- **Blank**: no response.
+
+The **time** on a prequestion is the number of seconds from the onset of the question
+until the participant moved on to the next one (PsychoPy `Preq_Phase.started` and
+`Preq_Phase.stopped`; computed in `scripts/preq_times.R`). Only participants in the
+analysed sample are included.
+
+Reported: the percentage of responses of each type and the time spent on each type
+(median and interquartile range, because the times are right-skewed; means and *SD*s for
+reference), over all responses, by condition, by question, and per participant.
+
+## Setup
+
+```{r}
+#| label: setup
+library(here)
+source(here("R", "setup.R"))
+source(here("R", "data.R"))     # dat: the analysed sample
+types <- c("Answer", "I don't know", "Blank")
+```
+
+## Data
+
+```{r}
+#| label: data
+times <- read_csv(here("data", "derived", "preq_times.csv"), show_col_types = FALSE) |>
+  filter(et_id %in% levels(dat$participant)) |>
+  mutate(condition = factor(recode(et_group, Po = "Polio"), levels = c("Polio", "TB")),
+         response_type = factor(response_type, levels = types),
+         question = factor(questnum))
+stopifnot(!anyNA(times$response_type), !anyNA(times$time_s), all(times$time_s > 0),
+          all(as.character(times$topic) == as.character(times$condition)))
+
+times |>
+  group_by(condition) |>
+  summarise(participants = n_distinct(et_id), responses = n(),
+            questions_per_participant = n() / n_distinct(et_id), .groups = "drop") |>
+  kable(digits = 1, caption = "Participants and prequestion responses")
+```
+
+## Helper
+
+```{r}
+#| label: helper
+# Percentage of responses and time (s) for each response type, within the groups in `...`
+summarise_types <- function(d, ...) {
+  d |>
+    group_by(..., response_type, .drop = FALSE) |>
+    summarise(n = n(),
+              median_s = median(time_s), q1_s = quantile(time_s, 0.25),
+              q3_s = quantile(time_s, 0.75), mean_s = mean(time_s), sd_s = sd(time_s),
+              .groups = "drop_last") |>
+    mutate(percent = 100 * n / sum(n)) |>
+    ungroup() |>
+    relocate(percent, .after = n)
+}
+```
+
+## All responses
+
+```{r}
+#| label: overall
+overall <- summarise_types(times)
+overall |> kable(digits = 1, caption = "Response types and time on each prequestion (s), all responses")
+```
+
+`r sprintf("Of all %d prequestion responses, %.1f%% were attempted answers, %.1f%% were \"I don't know\", and %.1f%% were left blank. Participants spent a median of %.1f s on prequestions they attempted (IQR %.1f–%.1f s), %.1f s on those they answered \"I don't know\" (IQR %.1f–%.1f s), and %.1f s on those they left blank (IQR %.1f–%.1f s).", sum(overall$n), overall$percent[1], overall$percent[2], overall$percent[3], overall$median_s[1], overall$q1_s[1], overall$q3_s[1], overall$median_s[2], overall$q1_s[2], overall$q3_s[2], overall$median_s[3], overall$q1_s[3], overall$q3_s[3])`
+
+```{r}
+#| label: check-manuscript
+# Same numbers as the manuscript (data/derived/manuscript_inputs.rds)
+ms <- readRDS(here("data", "derived", "manuscript_inputs.rds"))$preq_time_summary
+stopifnot(all.equal(ms$n, overall$n), all.equal(ms$median, overall$median_s),
+          all.equal(100 * ms$prop, overall$percent))
+```
+
+```{r}
+#| label: fig-times
+#| fig-cap: "Time on each prequestion by response type (each point one response; log scale). Boxes show the median and interquartile range."
+#| fig-width: 7
+#| fig-height: 3.5
+type_cols <- c(Answer = "#0072B2", `I don't know` = "#E69F00", Blank = "#999999")
+ggplot(times, aes(time_s, response_type, colour = response_type)) +
+  geom_jitter(height = 0.2, alpha = 0.35, size = 1) +
+  geom_boxplot(fill = NA, colour = "grey20", outlier.shape = NA, width = 0.5) +
+  scale_x_log10(breaks = c(1, 2, 5, 10, 20, 50, 100)) +
+  scale_colour_manual(values = type_cols, guide = "none") +
+  labs(x = "Time on the prequestion (s, log scale)", y = NULL) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank())
+```
+
+## By condition
+
+```{r}
+#| label: by-condition
+by_condition <- summarise_types(times, condition)
+by_condition |> kable(digits = 1, caption = "Response types and times by prequestion condition")
+```
+
+## By question
+
+```{r}
+#| label: by-question
+by_question <- summarise_types(times, condition, question)
+by_question |>
+  select(condition, question, response_type, n, percent, median_s) |>
+  pivot_wider(names_from = response_type, values_from = c(percent, median_s, n),
+              names_glue = "{response_type}: {.value}") |>
+  kable(digits = 1, caption = "Percentage of responses and median time (s) by question")
+```
+
+## Per participant
+
+The pooled percentages above weight participants by the number of responses they gave
+(the same for everyone here, since every participant saw every prequestion of their
+condition). The per-participant summary shows how the response types were spread across
+people: the mean percentage per participant, and how many participants gave at least one
+response of each type.
+
+```{r}
+#| label: per-participant
+per_participant <- times |>
+  count(condition, et_id, response_type, .drop = FALSE) |>
+  group_by(condition, et_id) |>
+  mutate(percent = 100 * n / sum(n)) |>
+  ungroup()
+per_participant |>
+  group_by(response_type) |>
+  summarise(mean_percent = mean(percent), sd_percent = sd(percent),
+            participants_with_any = sum(n > 0), participants = n(),
+            participants_all = sum(percent == 100), .groups = "drop") |>
+  kable(digits = 1, caption = "Percentage of each response type per participant")
+
+# Each participant's median time per response type (for types they used)
+times |>
+  group_by(et_id, response_type) |>
+  summarise(median_s = median(time_s), .groups = "drop") |>
+  group_by(response_type) |>
+  summarise(participants = n(), median_of_medians = median(median_s),
+            q1 = quantile(median_s, 0.25), q3 = quantile(median_s, 0.75), .groups = "drop") |>
+  kable(digits = 1, caption = "Participants' median times (s) by response type")
+```
+
+## Results file
+
+```{r}
+#| label: save-results
+saveRDS(list(overall = overall, by_condition = by_condition, by_question = by_question,
+             per_participant = per_participant),
+        here("analysis", "results_prequestion_times.rds"))
+```

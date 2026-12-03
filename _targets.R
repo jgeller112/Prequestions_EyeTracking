@@ -102,6 +102,8 @@ list(
   tar_target(doc_final_test, "analysis/final_test.qmd", format = "file"),
   tar_target(doc_eye_tracking, "analysis/eye_tracking.qmd", format = "file"),
   tar_target(doc_reread_recall, "analysis/reread_recall.qmd", format = "file"),
+  tar_target(doc_prequestion_times, "analysis/prequestion_times.qmd", format = "file"),
+  tar_target(doc_reread_total, "analysis/reread_total.qmd", format = "file"),
   tar_target(code_bayes_helpers, "R/bayes_helpers.R", format = "file"),
   tar_target(doc_manuscript, "manuscript/manuscript.qmd", format = "file"),
   # Manuscript support files: references, citation style, revision marking, APA Quarto extension
@@ -179,6 +181,22 @@ list(
                            et_derived, raw_calibration, raw_sentences),
              format = "file"),
 
+  # Re-reading time per sentence with zeros included (hurdle-Gamma; review, R1 Comment 4)
+  tar_target(report_reread_total,
+             render_quarto(doc_reread_total,
+                           c("analysis/reread_total.html", "analysis/results_reread_total.rds"),
+                           code_analysis_shared, code_bayes_helpers, preq_scored, test_scored,
+                           et_derived, raw_calibration, raw_sentences),
+             format = "file"),
+
+  # Prequestion response types and time on each prequestion (review, R1 Comment 1)
+  tar_target(report_prequestion_times,
+             render_quarto(doc_prequestion_times,
+                           c("analysis/prequestion_times.html", "analysis/results_prequestion_times.rds"),
+                           code_analysis_shared, preq_scored, preq_times, manuscript_inputs,
+                           et_derived, raw_calibration, raw_sentences),
+             format = "file"),
+
   # Sensitivity of the eye-movement results to the drift correction (review)
   tar_target(report_drift_sensitivity,
              render_quarto(doc_drift_sensitivity,
@@ -218,7 +236,7 @@ list(
                            code_analysis_shared, code_manuscript_helpers,
                            doc_manuscript_support, report_prequestions, report_final_test,
                            report_eye_tracking, report_reread_recall, report_drift_sensitivity,
-                           report_final_test_prereg,
+                           report_final_test_prereg, report_reread_total,
                            manuscript_inputs, rater_agreement,
                            raw_page_images),
              format = "file")
