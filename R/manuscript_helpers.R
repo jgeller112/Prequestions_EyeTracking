@@ -32,7 +32,7 @@ page_panel <- function(p, title = sprintf("Page %d", p), label_size = 2.6) {
     scale_y_continuous(limits = c(0, 1), expand = c(0, 0)) +
     coord_fixed(9 / 16) +
     labs(title = title) +
-    theme_void(base_size = 11) +
+    theme_void(base_size = fig_size, base_family = fig_font) +
     theme(plot.title = element_text(face = "bold")) +
     # only page 2 contains all three sentence types, so only its legend is kept
     (if (p == 2) NULL else guides(fill = "none"))
@@ -140,5 +140,5 @@ measures_schematic <- function() {
     scale_fill_manual(values = role_fill, guide = "none") +
     scale_colour_manual(values = role_text, guide = "none") +
     coord_cartesian(xlim = c(0, 52), ylim = c(-1.35, 2.95), clip = "off") +
-    theme_void()
+    theme_void(base_size = fig_size, base_family = fig_font)
 }
