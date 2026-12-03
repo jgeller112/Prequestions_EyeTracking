@@ -1,3 +1,19 @@
-# The image is built from default.nix alone; the project is mounted at run time
-*
-!default.nix
+# Kept out of the image: version control, fitted models (about 3 GB; downloaded with
+# scripts/download_models.R), targets bookkeeping and render intermediates, and the files
+# that are not in the public repository
+.git
+_targets/
+.quarto/
+**/*_files/
+analysis/brms_cache/
+analysis/pyemread_check/
+models/
+response/
+manuscript/manuscript_blinded.*
+manuscript/title_page.docx
+manuscript/manuscript_edits_jg.docx
+manuscript/manuscript_jh3.docx
+**/.DS_Store
+**/~$*
+.Rhistory
+.RData
