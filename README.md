@@ -157,7 +157,7 @@ Steps and outputs:
 | 2. Score final test | `scripts/grade_test.R` (+ `scripts/scoring_rubric.R`) | `data/raw/psychopy/final_test/*.csv`, `stimuli/answer_key.csv`, `data/raw/tobii/fixations.tsv` (eye-tracking IDs) | `data/derived/test_scored_items.csv`, `data/derived/test_scored_topics.csv` |
 | 3. Eye-movement measures | `scripts/derive_et_measures.R` | `data/raw/tobii/fixations.tsv`, `stimuli/sentences.tsv`, `stimuli/pages/page*_full.png` | `data/derived/et_measures.tsv`, `data/derived/fixations.tsv`, `data/derived/sentence_regions.tsv`, `data/derived/et_checks/*.png` |
 | 4. Bayesian analysis reports | `R/setup.R`, `R/data.R`, `R/bayes_helpers.R` (shared), then `analysis/prequestions.qmd`, `analysis/final_test.qmd`, `analysis/eye_tracking.qmd` | outputs of 1–3, `data/raw/calibration/et_run_sheet.tsv` | `analysis/*.html` and the results files `analysis/results_prequestions.rds`, `analysis/results_final_test.rds`, `analysis/results_eye_tracking.rds` |
-| 4b. Analyses added in review | `scripts/preq_times.R`, `scripts/derive_et_uncorrected.R`, then `analysis/reread_recall.qmd`, `analysis/final_test_prereg.qmd`, `analysis/drift_sensitivity.qmd`, `analysis/prequestion_times.qmd`, `analysis/reread_total.qmd` | outputs of 1–4, `data/raw/psychopy/prequestions/*.csv` | `data/derived/preq_times.csv`, `data/derived/et_measures_uncorrected.tsv`, `analysis/*.html` and `analysis/results_reread_recall.rds`, `results_final_test_prereg.rds`, `results_drift_sensitivity.rds`, `results_prequestion_times.rds`, `results_reread_total.rds` |
+| 4b. Analyses added in review | `scripts/preq_times.R`, `scripts/derive_et_uncorrected.R`, then `analysis/reread_recall.qmd`, `analysis/final_test_prereg.qmd`, `analysis/drift_sensitivity.qmd`, `analysis/prequestion_times.qmd` | outputs of 1–4, `data/raw/psychopy/prequestions/*.csv` | `data/derived/preq_times.csv`, `data/derived/et_measures_uncorrected.tsv`, `analysis/*.html` and `analysis/results_reread_recall.rds`, `results_final_test_prereg.rds`, `results_drift_sensitivity.rds`, `results_prequestion_times.rds` |
 | 5. Manuscript inputs | `scripts/manuscript_inputs.R` | outputs of 1–3, raw fixations, calibration sheet, topic familiarity, `stimuli/sentences.tsv`, `stimuli/udpipe/` | `data/derived/manuscript_inputs.rds` (sample, exclusions, calibration, materials, fixation processing) |
 | 6. Second-rater agreement | `scripts/rater_agreement.R` | `data/raw/rater/ra_scoring_sheet_scored.xlsx`, `scoring/ra_scoring_key.csv` | `data/derived/rater_agreement.rds`, `data/derived/rater_disagreements.csv` |
 | 7. Manuscript | `manuscript/manuscript.qmd` (+ `R/manuscript_helpers.R`; APA style via `manuscript/_extensions/wjschne/apaquarto`, `apa.csl`, `references.bib`) | the results files of 4–6 | `manuscript/manuscript.pdf`, `manuscript/manuscript.docx`, `manuscript/packages.bib` |
@@ -247,12 +247,12 @@ analysis/                      step 4: one Bayesian report per part (code + expl
   prequestions.qmd / .html     prequestion scores; TB vs. Polio condition (described)
   final_test.qmd / .html       final test: specific and general benefits, Group x Topic,
                                choice of model (beta-binomial vs. binomial)
-  eye_tracking.qmd / .html     eye movements: specific and general effects, Group x Topic
+  eye_tracking.qmd / .html     eye movements: comparisons with reading only, Group x Topic, and (added in
+                               review) re-reading time per sentence with zeros included (hurdle-Gamma)
   Added in review (step 4b):
   reread_recall.qmd / .html    exploratory: look-backs to an answer sentence and recall of that answer
   final_test_prereg.qmd / .html  final test as preregistered: whole-test comparison and points out of 12
                                per topic (binomial)
-  reread_total.qmd / .html     re-reading time per sentence with zeros included (hurdle-Gamma)
   prequestion_times.qmd / .html  prequestion responses (answer, "I don't know", blank): percentages and
                                time on each prequestion (descriptive)
   drift_sensitivity.qmd / .html  eye-movement results with and without drift correction (not reported
@@ -261,7 +261,6 @@ analysis/                      step 4: one Bayesian report per part (code + expl
   results_prequestions.rds, results_final_test.rds, results_eye_tracking.rds
                                results read by the manuscript
   results_reread_recall.rds, results_final_test_prereg.rds, results_prequestion_times.rds,
-  results_reread_total.rds,
   results_drift_sensitivity.rds  results of the step 4b reports
   results_bf_sensitivity.rds   supplementary prior-width sensitivity of the Bayes factors (not in the manuscript)
   brms_cache/                  fitted models (not tracked by git; fitted by tar_make() or

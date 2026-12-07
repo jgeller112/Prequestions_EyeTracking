@@ -1,0 +1,169 @@
+---
+title: "Posttest Without Questions Answered Correctly Before Reading"
+subtitle: "Sensitivity of the specific benefit to prequestions that participants already answered"
+author: "Jason Geller"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: show
+    code-tools: true
+    embed-resources: true
+    df-print: paged
+execute:
+  warning: false
+  message: false
+params:
+  chains: 4
+  iter: 5000
+  warmup: 1000
+  adapt_delta: 0.95
+  refit: false
+  measures: derived
+---
+
+## What this document does
+
+Requested in review (Reviewer 2, Comment 5): did the specific benefit depend on questions
+that participants could already answer when they saw them as prequestions? Here the
+posttest status model of the main analysis (`analysis/final_test.qmd`: beta-binomial,
+Status + Topic, the same priors and maximal random effects) is refitted without the
+**prequestioned** posttest questions that a participant had earned points on as a
+prequestion. Two versions:
+
+- **Any points**: questions on which the participant earned at least one point on the
+  prequestion are excluded (the stricter version);
+- **Full points**: only questions answered fully correctly on the prequestion are excluded.
+
+Only prequestioned questions can be excluded: non-prequestioned questions and the
+questions of the reading-only group were not asked before reading. Reported: the specific
+benefit (prequestioned − reading-only; directional, 90% CrI) and the difference on the
+non-prequestioned topic (non-prequestioned − reading-only; 95% CrI), in percentage points,
+next to the main analysis. No Bayes factors (an exploratory check).
+
+## Setup
+
+```{r}
+#| label: setup
+library(here)
+fit_settings <- list(chains = 4, iter = 5000, warmup = 1000, adapt_delta = 0.95, refit = FALSE)
+if (exists("params")) {
+  fit_settings <- modifyList(fit_settings, params[intersect(names(params), names(fit_settings))])
+}
+source(here("R", "setup.R"))
+source(here("R", "data.R"))
+source(here("R", "bayes_helpers.R"))
+```
+
+## Data
+
+```{r}
+#| label: data
+# Posttest, one row per participant x question (as in analysis/final_test.qmd)
+test_items <- read_csv(here("data", "derived", "test_scored_items.csv"), show_col_types = FALSE) |>
+  filter(et_id %in% levels(dat$participant)) |>
+  transmute(participant = factor(et_id),
+            condition = factor(recode(et_group, Po = "Polio"), levels = c("Control", "Polio", "TB")),
+            topic = factor(topic, levels = c("Polio", "TB")),
+            question = factor(questnum), points, max_points) |>
+  mutate(status = case_when(condition == "Control" ~ "Control",
+                            as.character(topic) == as.character(condition) ~ "Prequestioned",
+                            TRUE ~ "Non-prequestioned"),
+         status = factor(status, levels = c("Prequestioned", "Non-prequestioned", "Control")))
+
+# Prequestion scores of the same participants (the question numbers are the same in both
+# files: the posttest repeated the prequestions)
+preq <- read_csv(here("data", "derived", "preq_scored_items.csv"), show_col_types = FALSE) |>
+  filter(et_id %in% levels(dat$participant)) |>
+  transmute(participant = factor(et_id, levels = levels(test_items$participant)),
+            question = factor(questnum, levels = levels(test_items$question)),
+            preq_points = points, preq_max = max_points)
+test_items <- left_join(test_items, preq, by = c("participant", "question"))
+# every prequestioned posttest question has its prequestion score, and only those do
+stopifnot(all(!is.na(test_items$preq_points[test_items$status == "Prequestioned"])),
+          all(is.na(test_items$preq_points[test_items$status != "Prequestioned"])))
+
+preq_correct <- test_items |>
+  filter(status == "Prequestioned") |>
+  summarise(n = n(), any_points = sum(preq_points > 0), full_points = sum(preq_points == preq_max))
+preq_correct |> kable(caption = "Prequestioned questions on which participants earned points before reading")
+
+test_items |>
+  filter(status == "Prequestioned") |>
+  group_by(question, topic, max_points) |>
+  summarise(n = n(), any_points = sum(preq_points > 0), full_points = sum(preq_points == preq_max),
+            .groups = "drop") |>
+  kable(caption = "By question")
+
+drop_any  <- test_items |> filter(!(status == "Prequestioned" & preq_points > 0)) |>
+  droplevels() |> equal_prior()
+drop_full <- test_items |> filter(!(status == "Prequestioned" & preq_points == preq_max)) |>
+  droplevels() |> equal_prior()
+c(all = nrow(test_items), without_any = nrow(drop_any), without_full = nrow(drop_full))
+```
+
+## Models
+
+```{r}
+#| label: fit
+#| results: hide
+m_any  <- fit_betabin("status + topic", "review_status_final_test_bb_drop_preq_any", drop_any)
+m_full <- fit_betabin("status + topic", "review_status_final_test_bb_drop_preq_full", drop_full)
+```
+
+```{r}
+#| label: diagnostics
+diag_tab <- bind_rows(diag_model(m_any, "without questions with any points before reading"),
+                      diag_model(m_full, "without questions fully correct before reading"))
+diag_tab
+```
+
+## Estimates
+
+```{r}
+#| label: estimates
+# Expected proportion of a question's points, averaged over the sample with Status set to
+# each level, for each posterior draw (as in the main analysis)
+status_draws <- function(m, data) {
+  lv <- levels(data$status)
+  out <- map(set_names(lv), \(l)
+    rowMeans(posterior_epred(m, newdata = mutate(data, status = factor(l, levels = lv)), dpar = "mu")))
+  as.data.frame(out, check.names = FALSE)
+}
+summ <- function(d) {
+  d <- data.frame(Prequestioned = 100 * d$Prequestioned,
+                  `Non-prequestioned` = 100 * d$`Non-prequestioned`,
+                  Control = 100 * d$Control,
+                  `Prequestioned - Control` = 100 * (d$Prequestioned - d$Control),
+                  `Non-prequestioned - Control` = 100 * (d$`Non-prequestioned` - d$Control),
+                  check.names = FALSE)
+  ci90 <- as.data.frame(eti(d, ci = 0.90)) |>
+    select(comparison = Parameter, CI90_low = CI_low, CI90_high = CI_high)
+  describe_posterior(d, centrality = "mean", ci = 0.95, test = "pd") |>
+    as.data.frame() |>
+    transmute(comparison = Parameter, Mean, CI_low, CI_high, pd) |>
+    left_join(ci90, by = "comparison")
+}
+est <- bind_rows(`Without questions with any points before reading` = summ(status_draws(m_any, drop_any)),
+                 `Without questions fully correct before reading` = summ(status_draws(m_full, drop_full)),
+                 .id = "analysis")
+
+# The main analysis, for comparison (percentage points)
+main <- readRDS(here("analysis", "results_final_test.rds"))$est |>
+  filter(model == "final_test") |>
+  transmute(analysis = "Main analysis (all questions)",
+            comparison = paste(Level1, "-", Level2),
+            across(c(Mean, CI_low, CI_high, CI90_low, CI90_high), \(x) 100 * x), pd)
+bind_rows(main, filter(est, grepl(" - ", comparison))) |>
+  arrange(comparison) |>
+  kable(digits = 2, caption = "Differences from the reading-only group (percentage points); 90% CrI for the specific benefit, 95% for the non-prequestioned topic")
+```
+
+## Results file
+
+```{r}
+#| label: save-results
+save_results(list(diag = diag_tab, est = est, n = preq_correct),
+             here("analysis", "results_final_test_preq_correct.rds"))
+```

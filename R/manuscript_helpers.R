@@ -91,7 +91,7 @@ measures_schematic <- function() {
     "reread", "Re-reading time",                     "Global", "11 + 12",                        "Gamma (if re-read)",
     "other",  "Fixation on another sentence",        "",       "not counted for the target",     ""
   ) |> mutate(y = -0.05 - 0.3 * (row_number() - 1))
-  key_head <- tibble(x = c(2.2, 21, 26, 41.8), label = c("Measure", "Type", "Fixations in the example", "Analysed as"))
+  key_head <- tibble(x = c(2.2, 21, 26, 41.8), label = c("Measure", "Type", "Fixations in the example", "Analyzed as"))
   head_y <- 0.32
 
   role_fill <- c(srp = "#2b6cb0", reread = "#dd6b20", other = "white", total = "#fbe9a6", regin = "#c53030")
@@ -105,7 +105,7 @@ measures_schematic <- function() {
     # target sentence highlight
     geom_tile(data = filter(chars, target), aes(col, y), width = 1, height = 0.5,
               fill = "#fbe9a6") +
-    geom_text(data = chars, aes(col, y, label = char), family = "mono", size = 4.3) +
+    geom_text(data = chars, aes(col, y, label = char), family = fig_font, size = 4.3) +
     geom_curve(data = shrink(filter(sacc, kind == "fwd")), aes(x, y, xend = xend, yend = yend),
                curvature = -0.45, colour = "grey45", linewidth = 0.4, arrow = arr) +
     geom_curve(data = shrink(filter(sacc, kind == "regout")), aes(x, y, xend = xend, yend = yend),

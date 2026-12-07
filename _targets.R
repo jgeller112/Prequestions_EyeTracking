@@ -90,6 +90,7 @@ list(
   tar_target(code_derive_et_uncorrected, "scripts/derive_et_uncorrected.R", format = "file"),
   tar_target(doc_drift_sensitivity, "analysis/drift_sensitivity.qmd", format = "file"),
   tar_target(doc_final_test_prereg, "analysis/final_test_prereg.qmd", format = "file"),
+  tar_target(doc_final_test_preq_correct, "analysis/final_test_preq_correct.qmd", format = "file"),
   # shared analysis code and the three analysis documents
   tar_target(code_analysis_shared, c("R/setup.R", "R/data.R"), format = "file"),
   # helpers the manuscript uses instead of re-running the analysis documents
@@ -103,7 +104,6 @@ list(
   tar_target(doc_eye_tracking, "analysis/eye_tracking.qmd", format = "file"),
   tar_target(doc_reread_recall, "analysis/reread_recall.qmd", format = "file"),
   tar_target(doc_prequestion_times, "analysis/prequestion_times.qmd", format = "file"),
-  tar_target(doc_reread_total, "analysis/reread_total.qmd", format = "file"),
   tar_target(code_bayes_helpers, "R/bayes_helpers.R", format = "file"),
   tar_target(doc_manuscript, "manuscript/manuscript.qmd", format = "file"),
   # Manuscript support files: references, citation style, revision marking, APA Quarto extension
@@ -181,14 +181,6 @@ list(
                            et_derived, raw_calibration, raw_sentences),
              format = "file"),
 
-  # Re-reading time per sentence with zeros included (hurdle-Gamma; review, R1 Comment 4)
-  tar_target(report_reread_total,
-             render_quarto(doc_reread_total,
-                           c("analysis/reread_total.html", "analysis/results_reread_total.rds"),
-                           code_analysis_shared, code_bayes_helpers, preq_scored, test_scored,
-                           et_derived, raw_calibration, raw_sentences),
-             format = "file"),
-
   # Prequestion response types and time on each prequestion (review, R1 Comment 1)
   tar_target(report_prequestion_times,
              render_quarto(doc_prequestion_times,
@@ -210,6 +202,16 @@ list(
   tar_target(report_final_test_prereg,
              render_quarto(doc_final_test_prereg,
                            c("analysis/final_test_prereg.html", "analysis/results_final_test_prereg.rds"),
+                           code_analysis_shared, code_bayes_helpers, preq_scored, test_scored,
+                           et_derived, report_final_test, raw_calibration, raw_sentences),
+             format = "file"),
+
+  # Posttest without the prequestioned questions answered correctly before reading
+  # (review, Reviewer 2 Comment 5)
+  tar_target(report_final_test_preq_correct,
+             render_quarto(doc_final_test_preq_correct,
+                           c("analysis/final_test_preq_correct.html",
+                             "analysis/results_final_test_preq_correct.rds"),
                            code_analysis_shared, code_bayes_helpers, preq_scored, test_scored,
                            et_derived, report_final_test, raw_calibration, raw_sentences),
              format = "file"),
@@ -236,7 +238,7 @@ list(
                            code_analysis_shared, code_manuscript_helpers,
                            doc_manuscript_support, report_prequestions, report_final_test,
                            report_eye_tracking, report_reread_recall, report_drift_sensitivity,
-                           report_final_test_prereg, report_reread_total,
+                           report_final_test_prereg, report_final_test_preq_correct,
                            manuscript_inputs, rater_agreement,
                            raw_page_images),
              format = "file")
