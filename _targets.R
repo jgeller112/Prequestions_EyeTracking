@@ -124,6 +124,7 @@ list(
   # Manuscript support files: references, citation style, revision marking, APA Quarto extension
   tar_target(doc_manuscript_support,
              c("manuscript/references.bib", "manuscript/apa.csl", "manuscript/revisions.lua",
+               "manuscript/mask.lua",
                list.files("manuscript/_extensions", recursive = TRUE, full.names = TRUE)),
              format = "file"),
 

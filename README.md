@@ -180,7 +180,8 @@ longer") no longer matches the results.
 to rebuild the regular PDF, which Quarto replaces when it writes the blinded one. apaquarto's
 `mask` option removes the author block and author note and masks the citations listed under
 `masked-citations`; `MS_MASKED=true` replaces identifying details in the text (university,
-task links) and swaps in anonymized links to the preregistration and repository. The blinded
+task links) and swaps in anonymized links to the preregistration and repository, and
+`manuscript/mask.lua` replaces the Zenodo DOI in the abstract with the anonymized repository. The blinded
 files and the separate title page are not tracked on `master`; the `review` branch holds the
 anonymized copy of the repository used for peer review.
 
