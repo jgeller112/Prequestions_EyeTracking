@@ -334,7 +334,7 @@ row_txt <- function(r, unit) {
 # Preregistered posttest checks (review, R1 Comment 10): whole-test comparison, and the
 # specific and general effects with points out of 12 per topic (binomial)
 # Re-reading time per sentence with zeros included (review, R1 Comment 4; hurdle-Gamma,
-# analysis/eye_tracking.qmd): the combined effect of the hurdle and Gamma parts, the
+# analysis/reread_hurdle.qmd): the combined effect of the hurdle and Gamma parts, the
 # expected re-reading time per sentence
 # Posttest without the prequestioned questions on which participants earned points before
 # reading (review, Reviewer 2 Comment 5; analysis/final_test_preq_correct.qmd)
@@ -342,6 +342,15 @@ row_txt <- function(r, unit) {
 # the status and Group x Topic models refitted with every coefficient prior half and twice
 # as wide
 rob <- readRDS(here::here("analysis", "results_bf_robustness.rds"))$rob
+# analysis/bf_robustness.qmd runs outside the pipeline: its main-analysis Bayes factors
+# (x1) must match the current results files, or it has to be re-run
+rob_now <- bind_rows(map(c("eye_tracking", "final_test"), \(x) {
+  r <- readRDS(here::here("analysis", sprintf("results_%s.rds", x)))
+  bind_rows(mutate(r$bf, set = "status"), mutate(r$bf_topic, set = "topic"))
+})) |> transmute(set, model, parameter, comparison, BF_now = exp(log_BF))
+rob_chk <- inner_join(rob, rob_now, by = c("set", "model", "parameter", "comparison"))
+if (nrow(rob_chk) != nrow(rob) || any(abs(log(rob_chk$BF10_x1) - log(rob_chk$BF_now)) > 1e-6))
+  stop("analysis/results_bf_robustness.rds is out of date: run quarto render analysis/bf_robustness.qmd")
 rob_ex <- filter(rob, !same_conclusion)
 # exceptions that reached BF10 > 3 at some width (the rest stayed on the no-difference side)
 rob_lab <- c("status regressed_in mu Prequestioned - Control" = "the specific benefit for look-backs",
@@ -374,7 +383,7 @@ pqc_txt <- function(an) {
   sprintf("%s percentage points, 90%% CrI [%s, %s], %s", fmt_num(r$Mean, 1),
           fmt_num(r$CI90_low, 1), fmt_num(r$CI90_high, 1), pd_txt(r$pd))
 }
-rrt <- bayes$hurdle
+rrt <- readRDS(here::here("analysis", "results_reread_hurdle.rds"))   # run outside tar_make()
 rrt_row <- \(q, cmp) { r <- filter(rrt$est, comparison == cmp); stopifnot(q == "total", nrow(r) == 1); r }
 rrt_txt <- function(q, cmp, ci = 95) {
   r <- rrt_row(q, cmp)

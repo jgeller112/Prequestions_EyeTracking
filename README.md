@@ -143,10 +143,15 @@ Bayes factors (a few minutes each).
 Without the download, `tar_make()` fits every model from scratch. The results files the manuscript reads
 (`analysis/results_*.rds`) are included, so the manuscript can be rendered without fitting
 anything. The prior-width robustness check of the Bayes factors
-(`analysis/bf_robustness.qmd`, reported in a footnote) refits the ten status and
-Group × Topic models twice (priors half and twice as wide; about 1.5 hours with stanli).
-Its fits (about 68 GB with the prior-only samples) are not archived on Zenodo;
-`analysis/results_bf_robustness.rds`, which the manuscript reads, is included.
+(`analysis/bf_robustness.qmd`, reported in a footnote) is not part of `tar_make()`, because
+it refits the ten status and Group × Topic models twice (priors half and twice as wide;
+about 1.5 hours with stanli and about 68 GB of fits, which are not archived on Zenodo).
+Its results file, `analysis/results_bf_robustness.rds`, is included, and the manuscript
+reads it. To rerun it after `tar_make()`: `quarto render analysis/bf_robustness.qmd`. The
+manuscript stops with an error if the file no longer matches the current Bayes factors. The same holds for the
+hurdle-Gamma model of re-reading time per sentence (`analysis/reread_hurdle.qmd`; a few
+minutes): run it with `quarto render analysis/reread_hurdle.qmd`; its results file,
+`analysis/results_reread_hurdle.rds`, is included.
 After refitting, `Rscript scripts/export_brms_cache.R` copies the 12 fits from the cache into
 `models/` (one folder per report, plus the README; not tracked by git), ready to upload
 as a new Zenodo version.
@@ -159,7 +164,7 @@ Steps and outputs:
 | 2. Score final test | `scripts/grade_test.R` (+ `scripts/scoring_rubric.R`) | `data/raw/psychopy/final_test/*.csv`, `stimuli/answer_key.csv`, `data/raw/tobii/fixations.tsv` (eye-tracking IDs) | `data/derived/test_scored_items.csv`, `data/derived/test_scored_topics.csv` |
 | 3. Eye-movement measures | `scripts/derive_et_measures.R` | `data/raw/tobii/fixations.tsv`, `stimuli/sentences.tsv`, `stimuli/pages/page*_full.png` | `data/derived/et_measures.tsv`, `data/derived/fixations.tsv`, `data/derived/sentence_regions.tsv`, `data/derived/et_checks/*.png` |
 | 4. Bayesian analysis reports | `R/setup.R`, `R/data.R`, `R/bayes_helpers.R` (shared), then `analysis/prequestions.qmd`, `analysis/final_test.qmd`, `analysis/eye_tracking.qmd` | outputs of 1–3, `data/raw/calibration/et_run_sheet.tsv` | `analysis/*.html` and the results files `analysis/results_prequestions.rds`, `analysis/results_final_test.rds`, `analysis/results_eye_tracking.rds` |
-| 4b. Analyses added in review | `scripts/preq_times.R`, `scripts/derive_et_uncorrected.R`, then `analysis/reread_recall.qmd`, `analysis/final_test_prereg.qmd`, `analysis/drift_sensitivity.qmd`, `analysis/prequestion_times.qmd`, `analysis/final_test_preq_correct.qmd`, `analysis/bf_robustness.qmd` | outputs of 1–4, `data/raw/psychopy/prequestions/*.csv` | `data/derived/preq_times.csv`, `data/derived/et_measures_uncorrected.tsv`, `analysis/*.html` and `analysis/results_reread_recall.rds`, `results_final_test_prereg.rds`, `results_drift_sensitivity.rds`, `results_prequestion_times.rds`, `results_final_test_preq_correct.rds`, `results_bf_robustness.rds` |
+| 4b. Analyses added in review | `scripts/preq_times.R`, `scripts/derive_et_uncorrected.R`, then `analysis/reread_recall.qmd`, `analysis/final_test_prereg.qmd`, `analysis/drift_sensitivity.qmd`, `analysis/prequestion_times.qmd`, `analysis/final_test_preq_correct.qmd` (`analysis/bf_robustness.qmd` and `analysis/reread_hurdle.qmd` run separately) | outputs of 1–4, `data/raw/psychopy/prequestions/*.csv` | `data/derived/preq_times.csv`, `data/derived/et_measures_uncorrected.tsv`, `analysis/*.html` and `analysis/results_reread_recall.rds`, `results_final_test_prereg.rds`, `results_drift_sensitivity.rds`, `results_prequestion_times.rds`, `results_final_test_preq_correct.rds`, `results_bf_robustness.rds` |
 | 5. Manuscript inputs | `scripts/manuscript_inputs.R` | outputs of 1–3, raw fixations, calibration sheet, topic familiarity, `stimuli/sentences.tsv`, `stimuli/udpipe/` | `data/derived/manuscript_inputs.rds` (sample, exclusions, calibration, materials, fixation processing) |
 | 6. Second-rater agreement | `scripts/rater_agreement.R` | `data/raw/rater/ra_scoring_sheet_scored.xlsx`, `scoring/ra_scoring_key.csv` | `data/derived/rater_agreement.rds`, `data/derived/rater_disagreements.csv` |
 | 7. Manuscript | `manuscript/manuscript.qmd` (+ `R/manuscript_helpers.R`; APA style via `manuscript/_extensions/wjschne/apaquarto`, `apa.csl`, `references.bib`) | the results files of 4–6 | `manuscript/manuscript.pdf`, `manuscript/manuscript.docx`, `manuscript/packages.bib` |
@@ -247,8 +252,7 @@ analysis/                      step 4: one Bayesian report per part (code + expl
   prequestions.qmd / .html     prequestion scores; TB vs. Polio condition (described)
   final_test.qmd / .html       final test: specific and general benefits, Group x Topic,
                                choice of model (beta-binomial vs. binomial)
-  eye_tracking.qmd / .html     eye movements: comparisons with reading only, Group x Topic, and (added in
-                               review) re-reading time per sentence with zeros included (hurdle-Gamma)
+  eye_tracking.qmd / .html     eye movements: comparisons with reading only, Group x Topic
   Added in review (step 4b):
   reread_recall.qmd / .html    exploratory: look-backs to an answer sentence and recall of that answer
   final_test_prereg.qmd / .html  final test as preregistered: whole-test comparison and points out of 12
@@ -259,12 +263,16 @@ analysis/                      step 4: one Bayesian report per part (code + expl
                                in the manuscript)
   final_test_preq_correct.qmd / .html  posttest without the prequestioned questions answered correctly
                                before reading (footnote)
-  bf_robustness.qmd / .html    Bayes factors with every effect prior halved and doubled (footnote)
+  bf_robustness.qmd / .html    Bayes factors with every effect prior halved and doubled (footnote;
+                               not in tar_make(): run separately with quarto render)
+  reread_hurdle.qmd / .html    re-reading time per sentence with zeros included (hurdle-Gamma;
+                               not in tar_make(): run separately with quarto render)
   total_gaze_brms.qmd          sandbox for the ex-Gaussian models (not part of the pipeline)
   results_prequestions.rds, results_final_test.rds, results_eye_tracking.rds
                                results read by the manuscript
   results_reread_recall.rds, results_final_test_prereg.rds, results_prequestion_times.rds,
-  results_drift_sensitivity.rds, results_final_test_preq_correct.rds, results_bf_robustness.rds
+  results_drift_sensitivity.rds, results_final_test_preq_correct.rds, results_bf_robustness.rds,
+  results_reread_hurdle.rds
                                results of the step 4b reports
   brms_cache/                  fitted models (not tracked by git; fitted by tar_make() or
                                downloaded by scripts/download_models.R)

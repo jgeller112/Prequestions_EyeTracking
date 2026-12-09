@@ -26,6 +26,13 @@
 #   6. Second-rater agreement       scripts/rater_agreement.R -> data/derived/rater_agreement.rds
 #   7. Manuscript                   manuscript/manuscript.qmd -> manuscript/manuscript.pdf, .docx
 #      (reads the results files of steps 4-6; refits nothing)
+#
+# Not in the pipeline (review analyses with their own model fits; run them separately with
+# quarto render, after tar_make(), when the data, models or Bayes factors change; the
+# manuscript reads their results files, which are included):
+#   analysis/bf_robustness.qmd   prior-width robustness of the Bayes factors (refits ten
+#                                models twice)
+#   analysis/reread_hurdle.qmd   re-reading time per sentence with zeros included (hurdle-Gamma)
 # =====================================================================================
 
 library(targets)
@@ -91,7 +98,14 @@ list(
   tar_target(doc_drift_sensitivity, "analysis/drift_sensitivity.qmd", format = "file"),
   tar_target(doc_final_test_prereg, "analysis/final_test_prereg.qmd", format = "file"),
   tar_target(doc_final_test_preq_correct, "analysis/final_test_preq_correct.qmd", format = "file"),
-  tar_target(doc_bf_robustness, "analysis/bf_robustness.qmd", format = "file"),
+  # Prior-width robustness of the Bayes factors (review): refits ten models twice (about
+  # 1.5 hours, 68 GB of fits), so it is not part of this pipeline. Run it separately after
+  # tar_make() (quarto render analysis/bf_robustness.qmd); its results file is tracked here
+  # as an input, and the manuscript checks that it matches the current Bayes factors.
+  tar_target(results_bf_robustness, "analysis/results_bf_robustness.rds", format = "file"),
+  # Re-reading time per sentence with zeros included (hurdle-Gamma; review, R1 Comment 4):
+  # also run separately (quarto render analysis/reread_hurdle.qmd); its results file is an input
+  tar_target(results_reread_hurdle, "analysis/results_reread_hurdle.rds", format = "file"),
   # shared analysis code and the three analysis documents
   tar_target(code_analysis_shared, c("R/setup.R", "R/data.R"), format = "file"),
   # helpers the manuscript uses instead of re-running the analysis documents
@@ -216,14 +230,6 @@ list(
                            code_analysis_shared, code_bayes_helpers, preq_scored, test_scored,
                            et_derived, report_final_test, raw_calibration, raw_sentences),
              format = "file"),
-  # Robustness of the Bayes factors to the prior width (review)
-  tar_target(report_bf_robustness,
-             render_quarto(doc_bf_robustness,
-                           c("analysis/bf_robustness.html", "analysis/results_bf_robustness.rds"),
-                           code_analysis_shared, code_bayes_helpers, test_scored,
-                           et_derived, report_eye_tracking, report_final_test,
-                           raw_calibration, raw_sentences),
-             format = "file"),
 
   # ---- 5. Manuscript inputs: sample, exclusions, calibration, materials, fixation
   #         processing (everything the manuscript reports that is not a model result)
@@ -247,7 +253,7 @@ list(
                            code_analysis_shared, code_manuscript_helpers,
                            doc_manuscript_support, report_prequestions, report_final_test,
                            report_eye_tracking, report_reread_recall, report_drift_sensitivity,
-                           report_final_test_prereg, report_final_test_preq_correct, report_bf_robustness,
+                           report_final_test_prereg, report_final_test_preq_correct, results_bf_robustness, results_reread_hurdle,
                            manuscript_inputs, rater_agreement,
                            raw_page_images),
              format = "file")

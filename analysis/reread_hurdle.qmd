@@ -1,0 +1,170 @@
+---
+title: "Re-Reading Time per Sentence, Including Sentences Not Re-Read"
+subtitle: "Hurdle-Gamma model (exploratory; requested in review)"
+author: "Jason Geller"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: show
+    code-tools: true
+    embed-resources: true
+    df-print: paged
+execute:
+  warning: false
+  message: false
+params:
+  chains: 4
+  iter: 11000
+  warmup: 1000
+  adapt_delta: 0.95
+  refit: false
+  measures: derived
+---
+
+Not part of `targets::tar_make()`: render it separately with
+`quarto render analysis/reread_hurdle.qmd`. It writes `analysis/results_reread_hurdle.rds`,
+which the manuscript reads. Data, random effects and priors are those of the main
+eye-movement models (`analysis/eye_tracking.qmd`).
+
+## Setup
+
+```{r}
+#| label: setup
+library(here)
+fit_settings <- list(chains = 4, iter = 11000, warmup = 1000, adapt_delta = 0.95, refit = FALSE)
+if (exists("params")) {
+  fit_settings <- modifyList(fit_settings, params[intersect(names(params), names(fit_settings))])
+}
+source(here("R", "setup.R"))
+source(here("R", "data.R"))
+source(here("R", "bayes_helpers.R"))
+```
+
+## What this document does
+
+Requested in review (Reviewer 1, Comment 4; exploratory). The re-reading-time model of
+`analysis/eye_tracking.qmd` includes only sentences that were re-read after the reader had moved on, and whether a
+sentence was returned to is modelled separately (look-backs). Prequestions could change
+both, so here they are combined: **re-reading time per target sentence, counting sentences
+that were read but never re-read as 0**. Re-reading here is any reading of the sentence
+after the reader first moved on to later text, including re-entries from earlier text, so
+it is more frequent than look-backs (returns from later text only).
+
+Model: hurdle-Gamma (brms `hurdle_gamma`), with a hurdle part (hu: the probability that a
+sentence was not re-read; logit link) and a Gamma part (mu: re-reading time when re-read;
+log link), each with Status + Topic and the maximal random effects of the main models.
+Priors are those of the main models: the Gamma part as the re-reading-time model, the
+hurdle part as the binary models, with equal-prior contrasts.
+
+**What is reported: the combined effect only.** The model's expected value,
+(1 − hu) × mu, is the average re-reading time per sentence with the zeros included, and
+it takes both parts into account: a difference in it can come from more frequent
+re-reading, longer re-reading, or both. This is the quantity the Reviewer asked about.
+The two parts on their own largely repeat the main analyses (how often sentences are
+returned to: look-backs; how long re-reading lasts when it occurs: the Gamma model of `analysis/eye_tracking.qmd`),
+so they are not reported separately.
+
+```{r}
+#| label: hurdle-data
+# Re-reading time in s/word, 0 for sentences read on first pass but not re-read
+rr <- dat_status |>
+  filter(!is.na(reread_after)) |>
+  transmute(participant, sentence, condition, topic, status,
+            reread = reread_after / 1000, reread_any = as.integer(reread_after > 0)) |>
+  droplevels() |>
+  equal_prior()
+stopifnot(all(rr$reread >= 0))
+
+rr |>
+  group_by(status) |>
+  summarise(sentences = n(), re_read = mean(reread_any),
+            mean_all_ms = 1000 * mean(reread),
+            mean_if_reread_ms = 1000 * mean(reread[reread > 0]), .groups = "drop") |>
+  kable(digits = 3, caption = "Observed: proportion of sentences re-read and mean re-reading time (ms per word), with and without the zeros")
+```
+
+```{r}
+#| label: hurdle-fit
+#| results: hide
+pr_hurdle <- c(prior_string(sprintf("normal(0, %s)", s_log), class = "b"),
+               prior_string(sprintf("normal(0, %s)", s_logit), class = "b", dpar = "hu"),
+               prior(normal(-1.5, 1), class = "Intercept"),
+               prior(normal(0, 1.5), class = "Intercept", dpar = "hu"),
+               prior(student_t(3, 0, 0.5), class = "sd"),
+               prior(student_t(3, 0, 1), class = "sd", dpar = "hu"),
+               prior(gamma(2, 0.5), class = "shape"),
+               prior(lkj(2), class = "cor"))
+m_rr <- fit_brm(bf(as.formula(paste("reread ~ status + topic +", re_et)),
+                   as.formula(paste("hu ~ status + topic +", re_et))),
+                rr, hurdle_gamma(), pr_hurdle, "review_status_reread_hurdle")
+```
+
+```{r}
+#| label: hurdle-diagnostics
+hurdle_diag <- diag_model(m_rr, "reread_total (hurdle-Gamma)")
+hurdle_diag
+```
+
+Posterior predictive checks: the distribution of re-reading time per sentence (empirical
+cumulative distribution, so that the zeros and the long right tail are both visible), the
+proportion of sentences not re-read, and the mean, each by status.
+
+```{r}
+#| label: fig-hurdle-ppc
+#| fig-width: 10
+#| fig-height: 7
+prop_zero <- \(y) mean(y == 0)
+patchwork::wrap_plots(
+  pp_check(m_rr, type = "ecdf_overlay", ndraws = 50) +
+    coord_cartesian(xlim = c(0, quantile(rr$reread, 0.99))) +
+    labs(title = "Re-reading time per sentence (s/word)", x = NULL),
+  pp_check(m_rr, type = "stat_grouped", stat = prop_zero, group = "status", ndraws = 1000) +
+    labs(title = "Proportion of sentences not re-read, by status"),
+  pp_check(m_rr, type = "stat_grouped", stat = "mean", group = "status", ndraws = 1000) +
+    labs(title = "Mean re-reading time per sentence (s/word), by status"),
+  ncol = 1)
+```
+
+```{r}
+#| label: hurdle-estimates
+# Expected re-reading time per sentence (zeros included), averaged over the sample with
+# Status set to each level, for each posterior draw
+hurdle_epred <- function(m) {
+  lv <- levels(rr$status)
+  pred <- map(set_names(lv), \(l)
+    rowMeans(posterior_epred(m, newdata = mutate(rr, status = factor(l, levels = lv)))))
+  as.data.frame(pred, check.names = FALSE)
+}
+d_rr <- hurdle_epred(m_rr)
+k <- 1000   # s/word -> ms/word
+d_rr_ms <- data.frame(Prequestioned = k * d_rr$Prequestioned,
+                      `Non-prequestioned` = k * d_rr$`Non-prequestioned`,
+                      Control = k * d_rr$Control,
+                      `Prequestioned - Control` = k * (d_rr$Prequestioned - d_rr$Control),
+                      `Non-prequestioned - Control` = k * (d_rr$`Non-prequestioned` - d_rr$Control),
+                      check.names = FALSE)
+hurdle_est <- describe_posterior(d_rr_ms, centrality = "mean", ci = 0.95, test = "pd") |>
+  as.data.frame() |>
+  transmute(comparison = Parameter, Mean, CI_low, CI_high, pd) |>
+  left_join(as.data.frame(eti(d_rr_ms, ci = 0.90)) |>
+              select(comparison = Parameter, CI90_low = CI_low, CI90_high = CI_high),
+            by = "comparison")
+```
+
+```{r}
+#| label: hurdle-table
+hurdle_est |> kable(digits = 3, caption = "Expected re-reading time per sentence (ms per word), zeros included; differences with the reading-only group (90% CrI for the directional prequestioned − reading-only comparison)")
+```
+
+No Bayes factors are computed for this exploratory model; it is reported with estimates,
+credible intervals, and pd.
+
+## Results file
+
+```{r}
+#| label: save-results
+save_results(list(diag = hurdle_diag, est = hurdle_est),
+             here("analysis", "results_reread_hurdle.rds"))
+```

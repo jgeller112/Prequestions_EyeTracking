@@ -34,3 +34,9 @@ its width (one-sided for directional comparisons, as in the main analysis); `cat
 evidence category), `concl_x*` (`H1` = BF10 > 3, `H0` = BF10 < 1/3, `anecdotal`),
 `same_conclusion` (the same `concl` at all three widths) and `reversal` (BF10 > 3 at one
 width and < 1/3 at another). `diag` has the refits' convergence diagnostics (`scale` = width).
+
+`analysis/results_reread_hurdle.rds` (`analysis/reread_hurdle.qmd`; run outside
+`tar_make()`) holds `diag` (convergence of the hurdle-Gamma model) and `est`: the expected
+re-reading time per sentence with sentences not re-read counted as 0, in ms per word, for
+each status and for the differences with the reading-only group (`comparison`, `Mean`,
+`CI_low`/`CI_high` (95%), `CI90_low`/`CI90_high`, `pd`).
