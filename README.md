@@ -142,9 +142,11 @@ then reuses them instead of refitting and only samples the prior-only models use
 Bayes factors (a few minutes each).
 Without the download, `tar_make()` fits every model from scratch. The results files the manuscript reads
 (`analysis/results_*.rds`) are included, so the manuscript can be rendered without fitting
-anything. A supplementary prior-width sensitivity analysis (not reported in the manuscript) is not part of `tar_make()`
-because it refits every model twice (about 45 minutes with stanli): run `Rscript scripts/bf_sensitivity.R`
-after `tar_make()`; it writes `analysis/results_bf_sensitivity.rds`, which is included.
+anything. The prior-width robustness check of the Bayes factors
+(`analysis/bf_robustness.qmd`, reported in a footnote) refits the ten status and
+Group × Topic models twice (priors half and twice as wide; about 1.5 hours with stanli).
+Its fits (about 68 GB with the prior-only samples) are not archived on Zenodo;
+`analysis/results_bf_robustness.rds`, which the manuscript reads, is included.
 After refitting, `Rscript scripts/export_brms_cache.R` copies the 12 fits from the cache into
 `models/` (one folder per report, plus the README; not tracked by git), ready to upload
 as a new Zenodo version.
@@ -157,7 +159,7 @@ Steps and outputs:
 | 2. Score final test | `scripts/grade_test.R` (+ `scripts/scoring_rubric.R`) | `data/raw/psychopy/final_test/*.csv`, `stimuli/answer_key.csv`, `data/raw/tobii/fixations.tsv` (eye-tracking IDs) | `data/derived/test_scored_items.csv`, `data/derived/test_scored_topics.csv` |
 | 3. Eye-movement measures | `scripts/derive_et_measures.R` | `data/raw/tobii/fixations.tsv`, `stimuli/sentences.tsv`, `stimuli/pages/page*_full.png` | `data/derived/et_measures.tsv`, `data/derived/fixations.tsv`, `data/derived/sentence_regions.tsv`, `data/derived/et_checks/*.png` |
 | 4. Bayesian analysis reports | `R/setup.R`, `R/data.R`, `R/bayes_helpers.R` (shared), then `analysis/prequestions.qmd`, `analysis/final_test.qmd`, `analysis/eye_tracking.qmd` | outputs of 1–3, `data/raw/calibration/et_run_sheet.tsv` | `analysis/*.html` and the results files `analysis/results_prequestions.rds`, `analysis/results_final_test.rds`, `analysis/results_eye_tracking.rds` |
-| 4b. Analyses added in review | `scripts/preq_times.R`, `scripts/derive_et_uncorrected.R`, then `analysis/reread_recall.qmd`, `analysis/final_test_prereg.qmd`, `analysis/drift_sensitivity.qmd`, `analysis/prequestion_times.qmd` | outputs of 1–4, `data/raw/psychopy/prequestions/*.csv` | `data/derived/preq_times.csv`, `data/derived/et_measures_uncorrected.tsv`, `analysis/*.html` and `analysis/results_reread_recall.rds`, `results_final_test_prereg.rds`, `results_drift_sensitivity.rds`, `results_prequestion_times.rds` |
+| 4b. Analyses added in review | `scripts/preq_times.R`, `scripts/derive_et_uncorrected.R`, then `analysis/reread_recall.qmd`, `analysis/final_test_prereg.qmd`, `analysis/drift_sensitivity.qmd`, `analysis/prequestion_times.qmd`, `analysis/final_test_preq_correct.qmd`, `analysis/bf_robustness.qmd` | outputs of 1–4, `data/raw/psychopy/prequestions/*.csv` | `data/derived/preq_times.csv`, `data/derived/et_measures_uncorrected.tsv`, `analysis/*.html` and `analysis/results_reread_recall.rds`, `results_final_test_prereg.rds`, `results_drift_sensitivity.rds`, `results_prequestion_times.rds`, `results_final_test_preq_correct.rds`, `results_bf_robustness.rds` |
 | 5. Manuscript inputs | `scripts/manuscript_inputs.R` | outputs of 1–3, raw fixations, calibration sheet, topic familiarity, `stimuli/sentences.tsv`, `stimuli/udpipe/` | `data/derived/manuscript_inputs.rds` (sample, exclusions, calibration, materials, fixation processing) |
 | 6. Second-rater agreement | `scripts/rater_agreement.R` | `data/raw/rater/ra_scoring_sheet_scored.xlsx`, `scoring/ra_scoring_key.csv` | `data/derived/rater_agreement.rds`, `data/derived/rater_disagreements.csv` |
 | 7. Manuscript | `manuscript/manuscript.qmd` (+ `R/manuscript_helpers.R`; APA style via `manuscript/_extensions/wjschne/apaquarto`, `apa.csl`, `references.bib`) | the results files of 4–6 | `manuscript/manuscript.pdf`, `manuscript/manuscript.docx`, `manuscript/packages.bib` |
@@ -232,8 +234,6 @@ scripts/
   manuscript_inputs.R          step 5
   rater_agreement.R            step 6: agreement between the automated scores and the second rater (irr)
   make_ra_scoring_sheet.R      blind scoring sheet for a second rater and its key (writes scoring/)
-  bf_sensitivity.R             supplementary: Bayes factors with the effect priors halved and doubled (not in the manuscript;
-                               run separately, about 45 minutes)
   export_brms_cache.R          collects the 12 fitted models and their README in models/ for Zenodo
   download_models.R            downloads the fitted models from Zenodo into analysis/brms_cache/
 R/
@@ -257,12 +257,15 @@ analysis/                      step 4: one Bayesian report per part (code + expl
                                time on each prequestion (descriptive)
   drift_sensitivity.qmd / .html  eye-movement results with and without drift correction (not reported
                                in the manuscript)
+  final_test_preq_correct.qmd / .html  posttest without the prequestioned questions answered correctly
+                               before reading (footnote)
+  bf_robustness.qmd / .html    Bayes factors with every effect prior halved and doubled (footnote)
   total_gaze_brms.qmd          sandbox for the ex-Gaussian models (not part of the pipeline)
   results_prequestions.rds, results_final_test.rds, results_eye_tracking.rds
                                results read by the manuscript
   results_reread_recall.rds, results_final_test_prereg.rds, results_prequestion_times.rds,
-  results_drift_sensitivity.rds  results of the step 4b reports
-  results_bf_sensitivity.rds   supplementary prior-width sensitivity of the Bayes factors (not in the manuscript)
+  results_drift_sensitivity.rds, results_final_test_preq_correct.rds, results_bf_robustness.rds
+                               results of the step 4b reports
   brms_cache/                  fitted models (not tracked by git; fitted by tar_make() or
                                downloaded by scripts/download_models.R)
 models/                        the fitted models, one folder per report, with README.md (not

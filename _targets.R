@@ -91,6 +91,7 @@ list(
   tar_target(doc_drift_sensitivity, "analysis/drift_sensitivity.qmd", format = "file"),
   tar_target(doc_final_test_prereg, "analysis/final_test_prereg.qmd", format = "file"),
   tar_target(doc_final_test_preq_correct, "analysis/final_test_preq_correct.qmd", format = "file"),
+  tar_target(doc_bf_robustness, "analysis/bf_robustness.qmd", format = "file"),
   # shared analysis code and the three analysis documents
   tar_target(code_analysis_shared, c("R/setup.R", "R/data.R"), format = "file"),
   # helpers the manuscript uses instead of re-running the analysis documents
@@ -215,6 +216,14 @@ list(
                            code_analysis_shared, code_bayes_helpers, preq_scored, test_scored,
                            et_derived, report_final_test, raw_calibration, raw_sentences),
              format = "file"),
+  # Robustness of the Bayes factors to the prior width (review)
+  tar_target(report_bf_robustness,
+             render_quarto(doc_bf_robustness,
+                           c("analysis/bf_robustness.html", "analysis/results_bf_robustness.rds"),
+                           code_analysis_shared, code_bayes_helpers, test_scored,
+                           et_derived, report_eye_tracking, report_final_test,
+                           raw_calibration, raw_sentences),
+             format = "file"),
 
   # ---- 5. Manuscript inputs: sample, exclusions, calibration, materials, fixation
   #         processing (everything the manuscript reports that is not a model result)
@@ -238,7 +247,7 @@ list(
                            code_analysis_shared, code_manuscript_helpers,
                            doc_manuscript_support, report_prequestions, report_final_test,
                            report_eye_tracking, report_reread_recall, report_drift_sensitivity,
-                           report_final_test_prereg, report_final_test_preq_correct,
+                           report_final_test_prereg, report_final_test_preq_correct, report_bf_robustness,
                            manuscript_inputs, rater_agreement,
                            raw_page_images),
              format = "file")

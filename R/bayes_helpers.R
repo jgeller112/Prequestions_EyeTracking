@@ -45,9 +45,12 @@ add_status <- \(d) mutate(d, status = factor(case_when(
   TRUE ~ "Non-prequestioned"), levels = c("Prequestioned", "Non-prequestioned", "Control")))
 
 # ---- Priors (s = prior SD of every pairwise difference, link scale) --------------------
-s_log   <- 0.5     # Gamma durations (log scale) and ex-Gaussian tau (softplus scale)
-s_logit <- 1.5     # binary measures, beta-binomial (log-odds)
-s_mu    <- 0.1     # ex-Gaussian mu (s/word)
+# `prior_scale_factor` (default 1) multiplies every s: the Bayes factor robustness check
+# (analysis/bf_robustness.qmd) refits the models with priors half and twice as wide
+prior_scale <- if (exists("prior_scale_factor", envir = globalenv())) get("prior_scale_factor", envir = globalenv()) else 1
+s_log   <- 0.5 * prior_scale     # Gamma durations (log scale) and ex-Gaussian tau (softplus scale)
+s_logit <- 1.5 * prior_scale     # binary measures, beta-binomial (log-odds)
+s_mu    <- 0.1 * prior_scale     # ex-Gaussian mu (s/word)
 
 pr_gamma <- c(prior_string(sprintf("normal(0, %s)", s_log), class = "b"),
               prior(normal(-1.5, 1), class = "Intercept"),     # log(s/word): about 0.2 s/word
@@ -143,6 +146,16 @@ contrast_draws <- function(m, predict, ...) {
            paste(x$Level1, "-", x$Level2))
 }
 
+# Predicted direction of each comparison: +1 or -1 for the directional hypotheses
+# (prequestioned material read longer, looked back to more, recalled better), 0 for
+# comparisons without a directional prediction (two-sided Bayes factor)
+bf_direction <- function(comparison) {
+  dplyr::case_when(
+    comparison == "Prequestioned - Control" ~ 1,
+    grepl("^Interaction|^Preq - Non-preq|\\(Polio group\\)$", comparison) ~ 1,
+    grepl("\\(TB group\\)$", comparison) ~ -1,
+    TRUE ~ 0)
+}
 # Savage-Dickey Bayes factor for each comparison (bayestestR); `draws_fun` gives the
 # comparison draws for a model (contrast_draws or topic_draws). `response_scale`: compute
 # the Bayes factor on the scale of the estimates (the response scale) instead of the link
@@ -171,6 +184,17 @@ bf_model <- function(m, nm, draws_fun = contrast_draws, response_scale = FALSE) 
       bf$log_BF[bad] <- map2_dbl(post[bad], prior[bad], \(po, pr)
         log(density_at(pr, 0, method = "kernel")) - log(density_at(po, 0, method = "kernel")))
       bf$density[bad] <- "kernel"
+    }
+    # Directional comparisons (bf_direction): one-sided Bayes factor for an effect in the
+    # predicted direction against no effect, from the two-sided Savage-Dickey ratio:
+    # BF+0 = BF10 * P(posterior in that direction) / P(prior in that direction)
+    # (Morey & Wagenmakers, 2014). Nondirectional comparisons stay two-sided.
+    bf$direction <- bf_direction(bf$Parameter)
+    for (r in which(bf$direction != 0)) {
+      nm_r <- bf$Parameter[r]; dr <- bf$direction[r]
+      p_post  <- max(mean(sign(post[[nm_r]]) == dr), 1 / nrow(post))
+      p_prior <- mean(sign(prior[[nm_r]]) == dr)
+      bf$log_BF[r] <- bf$log_BF[r] + log(p_post) - log(p_prior)
     }
     bf |>
       rename(comparison = Parameter) |>
@@ -214,6 +238,21 @@ topic_draws <- function(m, predict = NULL, ...) {
   d <- as.data.frame(t(sgn * as.matrix(x[, grep("^iter_", names(x))])))
   names(d) <- paste0("Polio - TB (", x$condition, " group)")
   d[["Interaction (Polio group - TB group)"]] <- d[["Polio - TB (Polio group)"]] - d[["Polio - TB (TB group)"]]
+  # The interaction broken down by topic (review): on each topic's items, the group
+  # prequestioned on it minus the group that was not (Polio items: Polio group - TB group;
+  # TB items: TB group - Polio group). The same items enter both sides, so item
+  # differences cancel; the two differences add up to the interaction contrast.
+  y <- estimate_contrasts(m, contrast = "condition", by = "topic", comparison = "revpairwise",
+                          predict = predict, backend = "marginaleffects", estimate = "average",
+                          centrality = "mean", keep_iterations = TRUE, ...) |>
+    as.data.frame()
+  for (tp in c("Polio", "TB")) {
+    other <- setdiff(c("Polio", "TB"), tp)
+    i <- which(y$topic == tp & y$Level1 %in% c(tp, other) & y$Level2 %in% c(tp, other))
+    stopifnot(length(i) == 1)
+    sgn <- if (y$Level1[i] == tp) 1 else -1           # always prequestioned - non-prequestioned
+    d[[sprintf("Preq - Non-preq (%s items)", tp)]] <- sgn * unlist(y[i, grep("^iter_", names(y))])
+  }
   d
 }
 # Response-scale estimates with 95% and 90% CrIs and pd, from the same comparisons (the

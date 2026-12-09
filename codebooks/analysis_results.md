@@ -1,7 +1,7 @@
 # Codebook: `analysis/results_*.rds`
 
 **What they are.** The results the manuscript reads, written by the analysis reports
-(`analysis/*.qmd`) and `scripts/bf_sensitivity.R`. Each report's file is a named list of
+(`analysis/*.qmd`). Each report's file is a named list of
 tables. Values are posterior summaries (40,000 draws): `Mean` = posterior mean, `CI_low`/
 `CI_high` = 95% credible interval, `pd` = probability of direction, `ROPE_*` = bayestestR's
 default ROPE output (not reported). Durations are in s per word; proportions 0–1.
@@ -26,7 +26,11 @@ prequestions); `condition` = group (`Control`, `Polio`, `TB`); `topic` = `Polio`
 | `score_fit` | (final test) Posterior predictive check: observed and predicted share of each score (`lo`, `hi` = 95% interval) for the beta-binomial and binomial models. |
 | `preq_means`, `preq_diff` | (prequestions) Mean proportion of points by condition and the Polio − TB difference. |
 
-`analysis/results_bf_sensitivity.rds` is one table: the Bayes factors of `bf` and `bf_topic`
-(`comparison`, `model`, `parameter`, `log_BF`, `BF10`, `BF01`) recomputed with every effect
-prior at `width` × 0.5 or × 2, with the refit's name (`fit`), `design` (`status` = pooled,
-`topic` = Group × Topic), `max_rhat` and `divergences`.
+`analysis/results_bf_robustness.rds` (`analysis/bf_robustness.qmd`; read by the manuscript's
+footnote on the prior width) holds `rob`: one row per reported comparison (`set` = `status`
+or `topic` (Group × Topic), `model`, `parameter`, `comparison`), with `BF10_x0.5`, `BF10_x1`
+(the main analysis) and `BF10_x2`, the BF10 with every effect prior at 0.5, 1 and 2 times
+its width (one-sided for directional comparisons, as in the main analysis); `cat_x*` (the
+evidence category), `concl_x*` (`H1` = BF10 > 3, `H0` = BF10 < 1/3, `anecdotal`),
+`same_conclusion` (the same `concl` at all three widths) and `reversal` (BF10 > 3 at one
+width and < 1/3 at another). `diag` has the refits' convergence diagnostics (`scale` = width).
