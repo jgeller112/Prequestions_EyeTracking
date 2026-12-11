@@ -9,10 +9,15 @@ _targets/
 # OS and editor clutter
 .DS_Store
 ~$*
-# Fitted models: too large for GitHub (about 3 GB); tar_make() fits them. models/ holds an
-# optional export as split .qs2 parts (scripts/export_brms_cache.R).
+# Fitted models: too large for GitHub (about 3 GB); archived on Zenodo instead
+# (scripts/download_models.R). models/ holds the copies to upload (scripts/export_brms_cache.R).
 analysis/brms_cache/
 models/
 # Submission files (blinded manuscript and title page; see README)
 manuscript/manuscript_blinded.*
 manuscript/title_page.docx
+# Response to reviewers and co-author draft files: kept local
+response/
+manuscript/manuscript_edits_jg.docx
+manuscript/manuscript_jh3.docx
+models.zip

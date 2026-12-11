@@ -41,3 +41,15 @@ keystrokes score 0; minor misspellings are accepted.
 | `points` | integer | Points earned (of 12). |
 | `max_points` | integer | Points available (12). |
 | `prop_correct` | proportion | `points / max_points`. |
+
+## `data/derived/preq_times.csv` (time on each prequestion)
+
+Written by `scripts/preq_times.R` (added in revision, Reviewer 1 Comment 1). One row per
+participant × prequestion, prequestion conditions only, same ID handling as the scoring.
+
+| Column | Meaning |
+|---|---|
+| `et_id`, `et_group` | Eye-tracking participant ID and condition. |
+| `questnum`, `topic` | Question number (`stimuli/answer_key.csv`) and topic. |
+| `response_type` | `Answer` (attempted), `I don't know` (or similar; same pattern as the scoring's no-answer rule), `Blank` (nothing typed). |
+| `time_s` | Seconds from question onset until the participant moved on (`Preq_Phase.stopped − Preq_Phase.started`). |

@@ -13,9 +13,19 @@ library(patchwork)
 library(knitr)
 
 options(contrasts = c("contr.sum", "contr.poly"))  # effect coding for type-III tests
-theme_set(theme_minimal(base_size = 12) +
+# Figures: Arial, 12-pt base size (ggplot2 scales axis text, legend text and strips
+# relative to it), x-axis titles and labels in bold. Arial is found through systemfonts
+# (PNG, via ragg) and fontconfig (PDF, via cairo_pdf); where it is not installed (e.g., a
+# Linux container), R falls back to its default sans-serif font.
+fig_font <- "Arial"
+fig_size <- 12
+theme_set(theme_minimal(base_size = fig_size, base_family = fig_font) +
             theme(panel.grid.minor = element_blank(),
-                  strip.text = element_text(face = "bold")))
+                  strip.text = element_text(face = "bold"),
+                  axis.title.x = element_text(face = "bold"),
+                  axis.text.x = element_text(face = "bold")))
+update_geom_defaults("text", list(family = fig_font))
+update_geom_defaults("label", list(family = fig_font))
 
 # Fixed categorical order: Polio = slot 1 (blue), TB = slot 2 (orange)
 # Colour-blind-safe colours (Okabe-Ito palette): Polio blue, TB vermillion, grey for

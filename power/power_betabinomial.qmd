@@ -1,0 +1,170 @@
+---
+title: "Power Analysis Revisited: Beta-Binomial Model"
+subtitle: "Simulation-based power for the specific benefit with the final-test model used in the paper"
+author: "Anonymous Author"
+date: today
+format:
+  html:
+    toc: true
+    code-fold: show
+    code-tools: true
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+params:
+  # Simulated data sets per effect size: n_sim at the planned 45 per group, n_sim_other at
+  # the other sample sizes (use e.g. 20 for a quick check)
+  n_sim: 1000
+  n_sim_other: 500
+---
+
+## What this document does
+
+Requested in review (Reviewer 4, Comment 2). The preregistered sample size came from a
+simulation-based power analysis of a **binomial** mixed model of the points per topic
+(`power_analysis.qmd`). The final test was then analysed with a **beta-binomial** model of the
+points on each question, which allows for overdispersion (a participant tends to know all or
+none of a question's elements) and for differences between questions. This document repeats
+the power analysis under those assumptions.
+
+1. **Parameters from the pilot data.** A beta-binomial mixed model of the points on each
+   question (out of its maximum, 1–4) is fitted to the pilot data (all three groups), with
+   Status (prequestioned, non-prequestioned, no-prequestion) and Topic, random intercepts
+   for participants and questions, and a by-question random slope for the prequestion
+   effect (as in the final model, the effect may differ between questions). Its intercept,
+   Topic effect, random-effect SDs and correlation, and overdispersion are used to
+   generate data.
+2. **Effect sizes.** The specific benefit (prequestioned vs. the same questions for
+   no-prequestion readers) is set to the preregistered smallest effect size of interest,
+   log odds 0.98 (*g* = 0.54; St. Hilaire et al., 2023), and, as a less favourable
+   scenario, to half of it (0.49). The non-prequestioned topic has no effect.
+3. **Design.** As in the study: three groups of *n* participants (Polio, TB, no-prequestion),
+   each answering the ten final-test questions.
+4. **Analysis of each simulated data set.** The same beta-binomial model (glmmTMB; random
+   intercepts for participants, and random intercepts and prequestion slopes for
+   questions), with the
+   directional test of the specific benefit used in the paper: one-sided, α = .05 (*z* >
+   1.645, the frequentist counterpart of pd > 95%).
+
+Frequentist models stand in for the Bayesian models of the paper, which would take far too
+long to fit thousands of times; with the weakly informative priors used there, the
+directional pd criterion and the one-sided test give very similar decisions.
+
+This document is not part of the analysis pipeline (`_targets.R`); render it on its own from
+the project root: `quarto render power/power_betabinomial.qmd`.
+
+## Setup
+
+```{r}
+#| label: setup
+library(here)
+library(tidyverse)
+library(glmmTMB)
+library(parallel)
+set.seed(2026)
+n_cores <- max(1, detectCores() - 1)
+```
+
+## Pilot data and model
+
+```{r}
+#| label: pilot
+pilot <- read_csv(here("power", "pilot_reading1.csv"), show_col_types = FALSE) |>
+  transmute(participant = factor(Participant), group = Group, topic = Condition,
+            question = factor(Text), points = Acc, max_points = poin) |>
+  mutate(preq = as.numeric(group == topic),                       # prequestioned
+         nonpreq = as.numeric(group != "Control" & group != topic),  # non-prequestioned
+         topic = factor(topic, levels = c("Polio", "TB")))
+stopifnot(all(pilot$points <= pilot$max_points))
+pilot |> distinct(participant, group) |> count(group)
+pilot |> group_by(group, topic) |> summarise(prop_points = sum(points) / sum(max_points), .groups = "drop")
+
+contrasts(pilot$topic) <- c(-0.5, 0.5)
+m_pilot <- glmmTMB(cbind(points, max_points - points) ~ preq + nonpreq + topic +
+                     (1 | participant) + (1 + preq | question),
+                   family = betabinomial(), data = pilot)
+summary(m_pilot)
+
+vc_q <- VarCorr(m_pilot)$cond$question
+pars <- list(
+  b0 = unname(fixef(m_pilot)$cond["(Intercept)"]),
+  b_topic = unname(fixef(m_pilot)$cond["topic1"]),
+  sd_participant = sqrt(VarCorr(m_pilot)$cond$participant[1]),
+  sd_question = unname(attr(vc_q, "stddev")[1]),
+  sd_question_effect = unname(attr(vc_q, "stddev")[2]),
+  cor_question = attr(vc_q, "correlation")[1, 2],
+  phi = sigma(m_pilot),
+  pilot_effect = unname(fixef(m_pilot)$cond["preq"]))
+as_tibble(pars)
+```
+
+## Simulation
+
+```{r}
+#| label: simulate
+questions <- pilot |> distinct(question, topic, max_points)
+stopifnot(nrow(questions) == 10)
+
+sim_once <- function(n, effect) {
+  groups <- c("Control", "Polio", "TB")
+  people <- tibble(participant = factor(seq_len(3 * n)), group = rep(groups, each = n),
+                   u = rnorm(3 * n, 0, pars$sd_participant))
+  # question intercepts (v) and question deviations from the prequestion effect (w),
+  # correlated as in the pilot
+  S <- matrix(c(pars$sd_question^2,
+                pars$cor_question * pars$sd_question * pars$sd_question_effect,
+                pars$cor_question * pars$sd_question * pars$sd_question_effect,
+                pars$sd_question_effect^2), 2)
+  vw <- MASS::mvrnorm(nrow(questions), c(0, 0), S)
+  q <- questions |> mutate(v = vw[, 1], w = vw[, 2])
+  d <- crossing(people, q) |>
+    mutate(preq = as.numeric(group == as.character(topic)),
+           nonpreq = as.numeric(group != "Control" & group != as.character(topic)),
+           eta = pars$b0 + pars$b_topic * if_else(topic == "TB", 0.5, -0.5) +
+             (effect + w) * preq + u + v,
+           p = plogis(eta),
+           # beta-binomial: p drawn from Beta(p * phi, (1 - p) * phi) for each response
+           p_resp = rbeta(n(), p * pars$phi, (1 - p) * pars$phi),
+           points = rbinom(n(), max_points, p_resp))
+  contrasts(d$topic) <- c(-0.5, 0.5)
+  f <- cbind(points, max_points - points) ~ preq + nonpreq + topic + (1 | participant) +
+    (1 + preq | question)
+  z_of <- function(m, coef_name) {
+    if (inherits(m, "try-error")) return(NA_real_)
+    cf <- if (inherits(m, "glmmTMB")) summary(m)$coefficients$cond else summary(m)$coefficients
+    if (!coef_name %in% rownames(cf)) return(NA_real_)
+    cf[coef_name, "z value"]
+  }
+  m_bb <- try(glmmTMB(f, family = betabinomial(), data = d), silent = TRUE)
+  tibble(z_bb = z_of(m_bb, "preq"))
+}
+
+grid <- crossing(n = c(30, 45, 60), effect = c(0.98, 0.49)) |>
+  mutate(n_sim = if_else(n == 45, params$n_sim, params$n_sim_other))
+sims <- grid |>
+  mutate(res = pmap(list(n, effect, n_sim), \(nn, ee, ns) {
+    bind_rows(mclapply(seq_len(ns), \(i) sim_once(nn, ee),
+                       mc.cores = n_cores, mc.set.seed = TRUE))
+  }))
+```
+
+## Power
+
+```{r}
+#| label: power
+power_tab <- sims |>
+  mutate(power = map_dbl(res, \(r) mean(r$z_bb > qnorm(0.95), na.rm = TRUE)),
+         # Monte Carlo standard error of the power estimate
+         mc_se = sqrt(power * (1 - power) / n_sim),
+         failed = map_dbl(res, \(r) mean(is.na(r$z_bb)))) |>
+  select(-res)
+power_tab |> knitr::kable(digits = 3, col.names = c(
+  "n per group", "Effect (log odds)", "Simulations", "Power", "Monte Carlo SE", "Failed fits"))
+```
+
+```{r}
+#| label: save
+saveRDS(list(pars = pars, power = power_tab, n_sim = params$n_sim),
+        here("power", "results_power_betabinomial.rds"))
+```

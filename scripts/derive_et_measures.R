@@ -103,7 +103,14 @@ library(png)
 # Full Tobii Pro Lab fixation export, all recorded participants (161).
 fix_file   <- here::here("data", "raw", "tobii", "fixations.tsv")
 sentences_file <- here::here("stimuli", "sentences.tsv")
-out_file   <- here::here("data", "derived", "et_measures.tsv")
+# Drift correction (Step 3) is on by default. scripts/derive_et_uncorrected.R sets
+# `drift_correction <- FALSE` before sourcing this script, for the sensitivity analysis
+# requested in review: fixations are then assigned to lines from their recorded positions
+# (same chains and sentence mapping, no vertical offset or linear drift model), and only
+# the measures are written, to et_measures_uncorrected.tsv.
+if (!exists("drift_correction")) drift_correction <- TRUE
+out_file   <- here::here("data", "derived",
+                         if (drift_correction) "et_measures.tsv" else "et_measures_uncorrected.tsv")
 fixations_file <- here::here("data", "derived", "fixations.tsv")
 regions_file   <- here::here("data", "derived", "sentence_regions.tsv")
 check_dir  <- here::here("data", "derived", "et_checks")
@@ -428,13 +435,13 @@ assign_lines <- function(d, ly, sp) {
 
 correct_drift <- function(d, ly, sp) {
   # (a) starting point: best single vertical offset
-  offset <- estimate_offset(d$fixation_point_y, ly, sp)
+  offset <- if (drift_correction) estimate_offset(d$fixation_point_y, ly, sp) else 0
   d <- d |> mutate(y_corrected = fixation_point_y - offset)
   d <- assign_lines(d, ly, sp)
   drift <- c(a = offset, b = 1, c = 0)
 
   # (c) refine with the linear drift model
-  for (i in seq_len(n_refine)) {
+  for (i in seq_len(if (drift_correction) n_refine else 0)) {
     fit_data <- d |>
       filter(chain_dist < 0.5) |>
       mutate(line_y = ly[line])
@@ -612,6 +619,8 @@ out <- labelled_pages |>
 
 write_tsv(out, out_file)
 
+if (drift_correction) {   # fixation file, regions, checks and plots: corrected run only
+
 # Fixation-level positions and assignments (for figures and checks)
 fix |>
   left_join(select(fix_text, recording, page, event_index, reading),
@@ -775,3 +784,4 @@ for (rec in check_recordings) {
 }
 cat(sprintf("\nOverlay plots for %s saved in %s/\n",
             paste(check_recordings, collapse = ", "), check_dir))
+}  # end if (drift_correction)

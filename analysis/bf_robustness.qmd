@@ -1,0 +1,185 @@
+---
+title: "Robustness of the Bayes Factors to the Prior Width"
+subtitle: "The main status and Group × Topic models refitted with priors half and twice as wide"
+author: "Anonymous Author"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: show
+    code-tools: true
+    embed-resources: true
+    df-print: paged
+execute:
+  warning: false
+  message: false
+params:
+  chains: 4
+  iter: 11000
+  warmup: 1000
+  adapt_delta: 0.95
+  refit: false
+---
+
+## What this document does
+
+Requested in review: a Savage–Dickey Bayes factor depends on the width of the prior on the
+compared effect, so how robust are the reported Bayes factors? The main status models
+(prequestioned and non-prequestioned versus reading-only) and Group × Topic models
+(the interaction contrast and its two same-item components) of `analysis/eye_tracking.qmd`
+and `analysis/final_test.qmd` are refitted with the prior SD *s* of every coefficient
+(and so of every pairwise difference, under the equal-prior coding) multiplied by 0.5 and
+by 2. Everything else (data, families, random effects, intercept and SD priors, sampling
+settings, and the Bayes factor computation, one-sided for directional comparisons) is the
+same as in the main analysis. The main analysis (×1) is read from its results files.
+
+## Setup
+
+```{r}
+#| label: setup
+library(here)
+fit_settings <- list(chains = 4, iter = 11000, warmup = 1000, adapt_delta = 0.95, refit = FALSE)
+if (exists("params")) {
+  fit_settings <- modifyList(fit_settings, params[intersect(names(params), names(fit_settings))])
+}
+source(here("R", "setup.R"))
+source(here("R", "data.R"))
+source(here("R", "bayes_helpers.R"))
+```
+
+## Data
+
+As in the main analysis documents.
+
+```{r}
+#| label: data
+et <- dat_status |>
+  mutate(first_pass = go_past,
+         across(c(total_fix, first_pass, reread_time), \(x) x / 1000)) |>
+  select(participant, sentence, condition, topic, status,
+         total_fix, first_pass, reread_time, regressed_in)
+et_dv <- \(dv) equal_prior(droplevels(et[!is.na(et[[dv]]), ]))
+et_dv_cond <- \(dv) cond_coding(et_dv(dv))
+
+test_items <- read_csv(here("data", "derived", "test_scored_items.csv"), show_col_types = FALSE) |>
+  filter(et_id %in% levels(dat$participant)) |>
+  transmute(participant = factor(et_id),
+            condition = factor(recode(et_group, Po = "Polio"), levels = c("Control", "Polio", "TB")),
+            topic = factor(topic, levels = c("Polio", "TB")),
+            question = factor(questnum), points, max_points) |>
+  mutate(status = case_when(condition == "Control" ~ "Control",
+                            as.character(topic) == as.character(condition) ~ "Prequestioned",
+                            TRUE ~ "Non-prequestioned"),
+         status = factor(status, levels = c("Prequestioned", "Non-prequestioned", "Control"))) |>
+  equal_prior()
+test_items_cond <- cond_coding(test_items)
+```
+
+## Models and Bayes factors
+
+For each prior scale, the priors are rebuilt (`prior_scale_factor`, read by
+`R/bayes_helpers.R`) and the ten models are fitted (cached under names ending in
+`_prior_x0.5` and `_prior_x2`).
+
+```{r}
+#| label: fit
+#| results: hide
+fit_all <- function(k) {
+  prior_scale_factor <<- k
+  source(here("R", "bayes_helpers.R"))           # rebuilds the priors with s * k
+  sfx <- paste0("_prior_x", k)
+  exg <- \(rhs, re, d, name) fit_brm(
+    bf(as.formula(paste(rhs, "+", re)), sigma ~ 1 + (1 | participant),
+       as.formula(paste("tau ~", sub("^[a-z_]+ ~ ", "", rhs), "+", re))),
+    d, cogmod_exgaussian(), pr_exg, paste0(name, sfx), stanvars = cogmod_exgaussian_stanvars())
+  status <- list(
+    total_fix = exg("total_fix ~ status + topic", re_et, et_dv("total_fix"), "bayes_status_total_fix"),
+    reread_time = fit_brm(as.formula(paste("reread_time ~ status + topic +", re_et)),
+                          et_dv("reread_time"), Gamma(link = "log"), pr_gamma,
+                          paste0("bayes_status_reread_after", sfx)),
+    regressed_in = fit_brm(as.formula(paste("regressed_in ~ status + topic +", re_et)),
+                           et_dv("regressed_in"), bernoulli(), pr_logit,
+                           paste0("bayes_status_regressed_in", sfx)),
+    first_pass = exg("first_pass ~ status + topic", re_et, et_dv("first_pass"), "bayes_status_go_past_exg"),
+    final_test = fit_betabin("status + topic", paste0("bayes_status_final_test_bb", sfx), test_items))
+  topic <- list(
+    total_fix = exg("total_fix ~ condition * topic", re_et_cond, et_dv_cond("total_fix"),
+                    "bayes_cond_topic_total_fix"),
+    reread_time = fit_brm(as.formula(paste("reread_time ~ condition * topic +", re_et_cond)),
+                          et_dv_cond("reread_time"), Gamma(link = "log"), pr_gamma,
+                          paste0("bayes_cond_topic_reread_after", sfx)),
+    regressed_in = fit_brm(as.formula(paste("regressed_in ~ condition * topic +", re_et_cond)),
+                           et_dv_cond("regressed_in"), bernoulli(), pr_logit,
+                           paste0("bayes_cond_topic_regressed_in", sfx)),
+    first_pass = exg("first_pass ~ condition * topic", re_et_cond, et_dv_cond("first_pass"),
+                     "bayes_cond_topic_go_past_exg"),
+    final_test = fit_betabin("condition * topic", paste0("bayes_cond_topic_final_test_bb", sfx),
+                             test_items_cond, re = re_test_cond))
+  diag <- bind_rows(c(imap(status, \(m, nm) diag_model(m, paste(nm, "status"))),
+                      imap(topic, \(m, nm) diag_model(m, paste(nm, "Group x Topic")))))
+  bf <- bind_rows(
+    bf_table(status) |> mutate(set = "status"),
+    bf_table(topic, topic_draws, response_scale = c("regressed_in", "final_test")) |>
+      mutate(set = "topic"))
+  list(diag = diag |> mutate(scale = k), bf = bf |> mutate(scale = k))
+}
+res <- map(c(0.5, 2), fit_all)
+prior_scale_factor <<- 1
+source(here("R", "bayes_helpers.R"))
+```
+
+```{r}
+#| label: diagnostics
+bind_rows(map(res, "diag"))
+```
+
+## Results
+
+The reported comparisons: prequestioned − reading-only (one-sided) and non-prequestioned −
+reading-only (two-sided) from the status models; the interaction contrast and its two
+components (one-sided) from the Group × Topic models.
+
+```{r}
+#| label: results
+main <- map(c("eye_tracking", "final_test"), \(x) readRDS(here("analysis", sprintf("results_%s.rds", x))))
+main_bf <- bind_rows(
+  bind_rows(map(main, "bf")) |> mutate(set = "status"),
+  bind_rows(map(main, "bf_topic")) |> mutate(set = "topic")) |>
+  mutate(scale = 1)
+keep <- c("Prequestioned - Control", "Non-prequestioned - Control",
+          "Interaction (Polio group - TB group)",
+          "Preq - Non-preq (Polio items)", "Preq - Non-preq (TB items)")
+category <- function(bf) {
+  b <- pmax(bf, 1 / bf)
+  dir <- if_else(bf >= 1, "H1", "H0")
+  lvl <- case_when(b > 100 ~ "extreme", b > 30 ~ "very strong", b > 10 ~ "strong",
+                   b > 3 ~ "moderate", TRUE ~ "anecdotal")
+  if_else(lvl == "anecdotal", "anecdotal", paste(lvl, dir))
+}
+rob <- bind_rows(main_bf, bind_rows(map(res, "bf"))) |>
+  filter(comparison %in% keep) |>
+  transmute(set, model, parameter, comparison, scale, BF10 = exp(log_BF)) |>
+  pivot_wider(names_from = scale, values_from = BF10, names_prefix = "BF10_x") |>
+  mutate(cat_x0.5 = category(BF10_x0.5), cat_x1 = category(BF10_x1), cat_x2 = category(BF10_x2),
+         # conclusion: at least moderate evidence for a difference (BF10 > 3), for no
+         # difference (BF10 < 1/3), or anecdotal; the same at all three widths?
+         across(c(BF10_x0.5, BF10_x1, BF10_x2),
+                \(x) case_when(x > 3 ~ "H1", x < 1 / 3 ~ "H0", TRUE ~ "anecdotal"),
+                .names = "{sub('BF10', 'concl', .col)}"),
+         same_conclusion = concl_x0.5 == concl_x1 & concl_x1 == concl_x2,
+         # a reversal: evidence for a difference at one width, for no difference at another
+         reversal = pmax(BF10_x0.5, BF10_x1, BF10_x2) > 3 & pmin(BF10_x0.5, BF10_x1, BF10_x2) < 1 / 3)
+rob |> kable(digits = 2, caption = "Bayes factors (BF10; one-sided for directional comparisons) at prior widths x0.5, x1 (main analysis), and x2")
+summarise(rob, n = n(), same_conclusion = sum(same_conclusion), reversals = sum(reversal))
+filter(rob, !same_conclusion)
+```
+
+## Results file
+
+```{r}
+#| label: save-results
+save_results(list(diag = bind_rows(map(res, "diag")), rob = rob,
+                  scales = c(0.5, 1, 2)),
+             here("analysis", "results_bf_robustness.rds"))
+```

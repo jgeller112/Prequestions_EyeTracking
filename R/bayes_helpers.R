@@ -12,28 +12,15 @@ library(cogmod)       # cogmod_exgaussian()
 library(bayestestR)
 library(modelbased)
 
-options(brms.backend = "cmdstanr", mc.cores = parallel::detectCores())
+# stanli (the Stan Language Interpreter) samples without compiling the model; on these
+# models it was 1.1-4.6x faster than cmdstanr, and within-chain threading gave it no gain
+options(brms.backend = "stanli", mc.cores = parallel::detectCores())
 
 cache_dir <- here("analysis", "brms_cache")
 dir.create(cache_dir, showWarnings = FALSE)
 
-# Shared fits: models/<name>.qs2.part001, ... (committed; written by
-# scripts/export_brms_cache.R). A fit missing from the cache is recombined from its parts
-# and restored as analysis/brms_cache/<name>.rds, so that brms reuses it instead of refitting.
-source(here("scripts", "split_qs2.R"))
-restore_fits <- function(model_dir = here("models")) {
-  parts <- list.files(model_dir, pattern = "[.]qs2[.]part001$", full.names = TRUE)
-  for (p in parts) {
-    qs2_file <- sub("[.]part001$", "", p)
-    rds <- file.path(cache_dir, sub("[.]qs2$", ".rds", basename(qs2_file)))
-    if (file.exists(rds)) next
-    combine_qs2_file(qs2_file)
-    saveRDS(qs2::qs_read(qs2_file, nthreads = 4), rds)
-    unlink(qs2_file)
-    message("Restored ", basename(rds), " from ", model_dir)
-  }
-}
-restore_fits()
+# Shared fits: scripts/download_models.R downloads the fitted models from Zenodo into
+# this folder, where brms reuses them instead of refitting.
 refit_mode <- if (isTRUE(fit_settings$refit)) "always" else "on_change"
 has_priorsense <- requireNamespace("priorsense", quietly = TRUE)
 
@@ -58,9 +45,12 @@ add_status <- \(d) mutate(d, status = factor(case_when(
   TRUE ~ "Non-prequestioned"), levels = c("Prequestioned", "Non-prequestioned", "Control")))
 
 # ---- Priors (s = prior SD of every pairwise difference, link scale) --------------------
-s_log   <- 0.5     # Gamma durations (log scale) and ex-Gaussian tau (softplus scale)
-s_logit <- 1.5     # binary measures, beta-binomial (log-odds)
-s_mu    <- 0.1     # ex-Gaussian mu (s/word)
+# `prior_scale_factor` (default 1) multiplies every s: the Bayes factor robustness check
+# (analysis/bf_robustness.qmd) refits the models with priors half and twice as wide
+prior_scale <- if (exists("prior_scale_factor", envir = globalenv())) get("prior_scale_factor", envir = globalenv()) else 1
+s_log   <- 0.5 * prior_scale     # Gamma durations (log scale) and ex-Gaussian tau (softplus scale)
+s_logit <- 1.5 * prior_scale     # binary measures, beta-binomial (log-odds)
+s_mu    <- 0.1 * prior_scale     # ex-Gaussian mu (s/word)
 
 pr_gamma <- c(prior_string(sprintf("normal(0, %s)", s_log), class = "b"),
               prior(normal(-1.5, 1), class = "Intercept"),     # log(s/word): about 0.2 s/word
@@ -97,7 +87,7 @@ fit_brm <- function(formula, data, family, prior, name, ...) {
   brm(formula, data = data, family = family, prior = prior,
       chains = fit_settings$chains, iter = fit_settings$iter, warmup = fit_settings$warmup,
       control = list(adapt_delta = fit_settings$adapt_delta),
-      cores = fit_settings$chains, threads = threading(2),   # within-chain parallelisation
+      cores = fit_settings$chains,
       init = 0, seed = 2026, save_pars = save_pars(all = TRUE),
       file = file.path(cache_dir, name), file_refit = refit_mode, ...)
 }
@@ -156,6 +146,16 @@ contrast_draws <- function(m, predict, ...) {
            paste(x$Level1, "-", x$Level2))
 }
 
+# Predicted direction of each comparison: +1 or -1 for the directional hypotheses
+# (prequestioned material read longer, looked back to more, recalled better), 0 for
+# comparisons without a directional prediction (two-sided Bayes factor)
+bf_direction <- function(comparison) {
+  dplyr::case_when(
+    comparison == "Prequestioned - Control" ~ 1,
+    grepl("^Interaction|^Preq - Non-preq|\\(Polio group\\)$", comparison) ~ 1,
+    grepl("\\(TB group\\)$", comparison) ~ -1,
+    TRUE ~ 0)
+}
 # Savage-Dickey Bayes factor for each comparison (bayestestR); `draws_fun` gives the
 # comparison draws for a model (contrast_draws or topic_draws). `response_scale`: compute
 # the Bayes factor on the scale of the estimates (the response scale) instead of the link
@@ -169,8 +169,34 @@ bf_model <- function(m, nm, draws_fun = contrast_draws, response_scale = FALSE) 
     pr <- pp(if (response_scale) sp[["est"]] else sp[["bf"]])
     draws <- \(mm) if (isTRUE(sp["re"] == "NA")) draws_fun(mm, pr, re_formula = NA)
                     else draws_fun(mm, pr)
-    bayesfactor_parameters(draws(m), prior = draws(m_prior), null = 0) |>
-      as.data.frame() |>
+    post <- draws(m); prior <- draws(m_prior)
+    bf <- as.data.frame(bayesfactor_parameters(post, prior = prior, null = 0))
+    bf$density <- "logspline"
+    # bayestestR's logspline density estimate can break down numerically on a set of
+    # draws (it did on the prior draws for first-pass mu, prequestioned - Control:
+    # log-likelihood ~1e34, density NaN, log BF ~1e30); only there, the Savage-Dickey
+    # ratio (prior density at 0 / posterior density at 0) uses kernel density estimates
+    # (Checked on the prior draws only, which always cover 0; a posterior far from 0 has
+    # no draws there, and bayestestR extrapolates its logspline fit, as intended.)
+    ok_density <- \(x) { d <- density_at(x, 0, method = "logspline"); isTRUE(is.finite(d) && d > 0) }
+    bad <- !map_lgl(prior, ok_density)
+    if (any(bad)) {
+      bf$log_BF[bad] <- map2_dbl(post[bad], prior[bad], \(po, pr)
+        log(density_at(pr, 0, method = "kernel")) - log(density_at(po, 0, method = "kernel")))
+      bf$density[bad] <- "kernel"
+    }
+    # Directional comparisons (bf_direction): one-sided Bayes factor for an effect in the
+    # predicted direction against no effect, from the two-sided Savage-Dickey ratio:
+    # BF+0 = BF10 * P(posterior in that direction) / P(prior in that direction)
+    # (Morey & Wagenmakers, 2014). Nondirectional comparisons stay two-sided.
+    bf$direction <- bf_direction(bf$Parameter)
+    for (r in which(bf$direction != 0)) {
+      nm_r <- bf$Parameter[r]; dr <- bf$direction[r]
+      p_post  <- max(mean(sign(post[[nm_r]]) == dr), 1 / nrow(post))
+      p_prior <- mean(sign(prior[[nm_r]]) == dr)
+      bf$log_BF[r] <- bf$log_BF[r] + log(p_post) - log(p_prior)
+    }
+    bf |>
       rename(comparison = Parameter) |>
       mutate(model = nm, parameter = lab)
   }) |> bind_rows()
@@ -182,15 +208,21 @@ bf_table <- function(models, draws_fun = contrast_draws, response_scale = charac
     mutate(BF10 = exp(log_BF), BF01 = 1 / BF10)
 }
 
-# Response-scale comparisons with Control, averaged over the sample, with pd
+# Response-scale comparisons with Control, averaged over the sample, with pd. Both the
+# 95% CrI (CI_low, CI_high; for nondirectional comparisons) and the 90% CrI (CI90_low,
+# CI90_high; matching a one-sided test at .05, for directional comparisons) are kept.
 contrasts_by <- function(models) {
-  imap(models, \(m, nm) imap(par_spec(nm), \(sp, lab)
-    estimate_contrasts(m, contrast = "status", comparison = "revpairwise",
-                       backend = "marginaleffects", estimate = "average", centrality = "mean",
-                       predict = pp(sp[["est"]])) |>
+  imap(models, \(m, nm) imap(par_spec(nm), \(sp, lab) {
+    one <- \(ci) estimate_contrasts(m, contrast = "status", comparison = "revpairwise",
+                                    backend = "marginaleffects", estimate = "average",
+                                    centrality = "mean", predict = pp(sp[["est"]]), ci = ci) |>
       as.data.frame() |>
-      filter(Level2 == "Control") |>
-      mutate(model = nm, parameter = lab)) |>
+      filter(Level2 == "Control")
+    ci90 <- one(0.90) |> select(Level1, Level2, CI90_low = CI_low, CI90_high = CI_high)
+    one(0.95) |>
+      left_join(ci90, by = c("Level1", "Level2")) |>
+      mutate(model = nm, parameter = lab)
+  }) |>
       bind_rows()) |>
     bind_rows()
 }
@@ -206,15 +238,35 @@ topic_draws <- function(m, predict = NULL, ...) {
   d <- as.data.frame(t(sgn * as.matrix(x[, grep("^iter_", names(x))])))
   names(d) <- paste0("Polio - TB (", x$condition, " group)")
   d[["Interaction (Polio group - TB group)"]] <- d[["Polio - TB (Polio group)"]] - d[["Polio - TB (TB group)"]]
+  # The interaction broken down by topic (review): on each topic's items, the group
+  # prequestioned on it minus the group that was not (Polio items: Polio group - TB group;
+  # TB items: TB group - Polio group). The same items enter both sides, so item
+  # differences cancel; the two differences add up to the interaction contrast.
+  y <- estimate_contrasts(m, contrast = "condition", by = "topic", comparison = "revpairwise",
+                          predict = predict, backend = "marginaleffects", estimate = "average",
+                          centrality = "mean", keep_iterations = TRUE, ...) |>
+    as.data.frame()
+  for (tp in c("Polio", "TB")) {
+    other <- setdiff(c("Polio", "TB"), tp)
+    i <- which(y$topic == tp & y$Level1 %in% c(tp, other) & y$Level2 %in% c(tp, other))
+    stopifnot(length(i) == 1)
+    sgn <- if (y$Level1[i] == tp) 1 else -1           # always prequestioned - non-prequestioned
+    d[[sprintf("Preq - Non-preq (%s items)", tp)]] <- sgn * unlist(y[i, grep("^iter_", names(y))])
+  }
   d
 }
-# Response-scale estimates with 95% CrI and pd, from the same comparisons
+# Response-scale estimates with 95% and 90% CrIs and pd, from the same comparisons (the
+# 90% CrI for the directional interaction contrast)
 topic_estimates <- function(models) {
-  imap(models, \(m, nm) imap(par_spec(nm), \(sp, lab)
-    describe_posterior(topic_draws(m, pp(sp[["est"]])), centrality = "mean", ci = 0.95,
-                       test = "pd") |>
+  imap(models, \(m, nm) imap(par_spec(nm), \(sp, lab) {
+    d <- topic_draws(m, pp(sp[["est"]]))
+    ci90 <- as.data.frame(eti(d, ci = 0.90)) |>
+      select(comparison = Parameter, CI90_low = CI_low, CI90_high = CI_high)
+    describe_posterior(d, centrality = "mean", ci = 0.95, test = "pd") |>
       as.data.frame() |>
-      transmute(comparison = Parameter, Mean, CI_low, CI_high, pd, model = nm, parameter = lab)) |>
+      transmute(comparison = Parameter, Mean, CI_low, CI_high, pd, model = nm, parameter = lab) |>
+      left_join(ci90, by = "comparison")
+  }) |>
       bind_rows()) |>
     bind_rows()
 }
