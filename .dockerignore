@@ -6,7 +6,6 @@ _targets/
 .quarto/
 **/*_files/
 analysis/brms_cache/
-analysis/pyemread_check/
 models/
 response/
 manuscript/manuscript_blinded.*

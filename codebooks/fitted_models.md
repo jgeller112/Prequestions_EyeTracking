@@ -77,3 +77,22 @@ the predictors and σ has a by-participant intercept (`sigma ~ 1 + (1 | particip
 | `bayes_cond_topic_reread_after.rds` | Re-reading time | Gamma | `condition * topic` | 496 |
 
 Measure definitions: `codebooks/derived_et_measures.md` in the repository.
+
+## Analyses added in review (`review/`)
+
+Fitted by the analysis reports added during peer review. Priors, families and sampling
+settings are as in the main models unless noted; the prior-width robustness refits
+(`analysis/bf_robustness.qmd`) are not archived.
+
+| File | Report | Outcome | Family | Formula | n |
+|---|---|---|---|---|---|
+| `bayes_lookback_recall_bb.rds` | `reread_recall.qmd` | Points per posttest question, by whether the reader looked back to its answer sentence (`lookback`) | beta-binomial | `points \| trials(max_points) ~ status * lookback + topic + (1 + topic + lookback \| participant) + (1 + status * lookback \| question)` | 1,321 |
+| `prereg_whole_test_bb.rds` | `final_test_prereg.qmd` | Points per posttest question; preregistered whole-test comparison (prequestions vs. none, `preq_group`) | beta-binomial | `points \| trials(max_points) ~ preq_group + topic + (1 + topic \| participant) + (1 + preq_group \| question)` | 1,380 |
+| `prereg_status_topic12_binomial.rds` | `final_test_prereg.qmd` | Points out of 12 per topic (preregistered score) | binomial | `points \| trials(max_points) ~ status + topic + (1 + topic \| participant)` | 276 |
+| `review_status_final_test_bb_drop_preq_any.rds` | `final_test_preq_correct.qmd` | As `bayes_status_final_test_bb`, without prequestioned questions on which any points were earned before reading | beta-binomial | as `bayes_status_final_test_bb` | 1,307 |
+| `review_status_final_test_bb_drop_preq_full.rds` | `final_test_preq_correct.qmd` | As above, without prequestioned questions answered fully correctly before reading | beta-binomial | as `bayes_status_final_test_bb` | 1,353 |
+| `review_status_reread_hurdle.rds` | `reread_hurdle.qmd` | Re-reading time per sentence read, with sentences not re-read as zero (`reread`) | hurdle-Gamma | `reread ~ status + topic + (1 + topic \| participant) + (1 + status \| sentence)`, and the same for `hu` | 1,321 |
+| `uncorrected_status_total_fix.rds` | `drift_sensitivity.qmd` | Total gaze duration without drift correction | ex-Gaussian | as `bayes_status_total_fix` | 1,352 |
+| `uncorrected_status_go_past_exg.rds` | `drift_sensitivity.qmd` | Selective regression-path duration without drift correction | ex-Gaussian | as `bayes_status_go_past_exg` | 1,313 |
+| `uncorrected_status_regressed_in.rds` | `drift_sensitivity.qmd` | Regression-in without drift correction | Bernoulli | as `bayes_status_regressed_in` | 1,313 |
+| `uncorrected_status_reread_after.rds` | `drift_sensitivity.qmd` | Re-reading time without drift correction | Gamma | as `bayes_status_reread_after` | 522 |

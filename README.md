@@ -35,7 +35,7 @@ cd Prequestions_EyeTracking
 
 The results files the manuscript reads are included, so the manuscript can be rendered
 without fitting any model. To reproduce the analyses from the fitted models, first
-download them from Zenodo (about 3.3 GB; `scripts/download_models.R`); without them, the
+download them from Zenodo (about 4.7 GB; `scripts/download_models.R`); without them, the
 pipeline refits every model (about half an hour; see Fitted models below).
 
 #### Option 1: Docker (any operating system)
@@ -134,7 +134,7 @@ content: after a change, only the affected steps rerun. Its bookkeeping is store
 stanli (40,000 posterior draws each; measured on a 10-core Mac), plus a few minutes per
 prior-only model. Fits are cached in `analysis/brms_cache/` (not tracked by git) and
 reused unless a model's data, formula or priors change. The fitted models are not in the
-repository (about 3.3 GB); they are archived on Zenodo (<https://doi.org/10.5281/zenodo.23985341>)
+repository (about 4.7 GB); they are archived on Zenodo (<https://doi.org/10.5281/zenodo.23985341>)
 as the `.rds` files brms saves, with a README describing each model
 (`codebooks/fitted_models.md`). After cloning, run `Rscript scripts/download_models.R` to
 download them into `analysis/brms_cache/` (checked against Zenodo's checksums); `tar_make()`
@@ -152,7 +152,7 @@ manuscript stops with an error if the file no longer matches the current Bayes f
 hurdle-Gamma model of re-reading time per sentence (`analysis/reread_hurdle.qmd`; a few
 minutes): run it with `quarto render analysis/reread_hurdle.qmd`; its results file,
 `analysis/results_reread_hurdle.rds`, is included.
-After refitting, `Rscript scripts/export_brms_cache.R` copies the 12 fits from the cache into
+After refitting, `Rscript scripts/export_brms_cache.R` copies the 22 fits from the cache into
 `models/` (one folder per report, plus the README; not tracked by git), ready to upload
 as a new Zenodo version.
 
@@ -240,7 +240,7 @@ scripts/
   manuscript_inputs.R          step 5
   rater_agreement.R            step 6: agreement between the automated scores and the second rater (irr)
   make_ra_scoring_sheet.R      blind scoring sheet for a second rater and its key (writes scoring/)
-  export_brms_cache.R          collects the 12 fitted models and their README in models/ for Zenodo
+  export_brms_cache.R          collects the 22 fitted models and their README in models/ for Zenodo
   download_models.R            downloads the fitted models from Zenodo into analysis/brms_cache/
 R/
   setup.R                      shared: packages, colours, text helpers
@@ -268,7 +268,6 @@ analysis/                      step 4: one Bayesian report per part (code + expl
                                not in tar_make(): run separately with quarto render)
   reread_hurdle.qmd / .html    re-reading time per sentence with zeros included (hurdle-Gamma;
                                not in tar_make(): run separately with quarto render)
-  total_gaze_brms.qmd          sandbox for the ex-Gaussian models (not part of the pipeline)
   results_prequestions.rds, results_final_test.rds, results_eye_tracking.rds
                                results read by the manuscript
   results_reread_recall.rds, results_final_test_prereg.rds, results_prequestion_times.rds,

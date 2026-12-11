@@ -2,8 +2,9 @@
 #
 # Copies each fit used by the analysis documents from analysis/brms_cache/ (the .rds files
 # brms saves, unchanged) into models/, in one folder per analysis report
-# (prequestions/, final_test/, eye_tracking/), with codebooks/fitted_models.md as
-# models/README.md. Upload the 12 .rds files and README.md to Zenodo (Zenodo lists files
+# (prequestions/, final_test/, eye_tracking/, and review/ for the analyses added in
+# review), with codebooks/fitted_models.md as
+# models/README.md. Upload the 22 .rds files and README.md to Zenodo (Zenodo lists files
 # flat, without folders); scripts/download_models.R downloads the fits into
 # analysis/brms_cache/, where brms reuses them instead of refitting. models/ is not
 # tracked by git.
@@ -26,7 +27,19 @@ fits <- list(
   eye_tracking = c("bayes_status_total_fix", "bayes_cond_topic_total_fix",
                    "bayes_status_go_past_exg", "bayes_cond_topic_go_past_exg",
                    "bayes_status_regressed_in", "bayes_cond_topic_regressed_in",
-                   "bayes_status_reread_after", "bayes_cond_topic_reread_after")
+                   "bayes_status_reread_after", "bayes_cond_topic_reread_after"),
+  # analyses added in review: look-backs and recall (reread_recall.qmd), the preregistered
+  # posttest checks (final_test_prereg.qmd), the posttest without questions answered before
+  # reading (final_test_preq_correct.qmd), re-reading time per sentence (reread_hurdle.qmd),
+  # and the eye-movement measures without drift correction (drift_sensitivity.qmd). The
+  # prior-width robustness refits (bf_robustness.qmd, about 68 GB) are not archived.
+  review       = c("bayes_lookback_recall_bb", "prereg_whole_test_bb",
+                   "prereg_status_topic12_binomial",
+                   "review_status_final_test_bb_drop_preq_any",
+                   "review_status_final_test_bb_drop_preq_full",
+                   "review_status_reread_hurdle",
+                   "uncorrected_status_total_fix", "uncorrected_status_go_past_exg",
+                   "uncorrected_status_regressed_in", "uncorrected_status_reread_after")
 )
 
 src <- file.path(cache_dir, paste0(unlist(fits), ".rds"))

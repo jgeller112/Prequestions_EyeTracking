@@ -9,7 +9,7 @@
 #
 # Run from the project root before targets::tar_make():
 #   Rscript scripts/download_models.R
-# About 3.3 GB.
+# About 4.7 GB.
 
 record_id <- "23985341"   # concept record: the latest version
 cache_dir <- here::here("analysis", "brms_cache")
@@ -18,8 +18,8 @@ options(timeout = max(3600, getOption("timeout")))
 
 record <- jsonlite::fromJSON(sprintf("https://zenodo.org/api/records/%s", record_id))
 files <- record$files
-files <- files[grepl("^bayes_.*[.]rds$", files$key), ]
-if (nrow(files) == 0) stop("No fitted models (bayes_*.rds) in Zenodo record ", record$id)
+files <- files[grepl("[.]rds$", files$key), ]
+if (nrow(files) == 0) stop("No fitted models (.rds) in Zenodo record ", record$id)
 message(sprintf("Zenodo record %s (%s): %d fitted models, %.1f GB", record$id, record$doi,
                 nrow(files), sum(files$size) / 1e9))
 
